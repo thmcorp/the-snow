@@ -264,4 +264,5 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .propitem .logpad{padding:0 14px 6px}
 .entry.other{display:block;text-align:center;background:var(--bg);color:var(--muted);border:1px solid var(--line);cursor:default}
 .entry.emptychip{background:var(--salt);color:var(--salt-ink)}
-td.emptycell{color:var(--salt);font-weight:700}
+
+.entry.fillchip{background:var(--ok);color:#fff}
