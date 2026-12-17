@@ -86,8 +86,8 @@ function applyLocal(item) {
     case "clear":
       { const old = (DATA.clears || []).find(c => c.prop_id === d.prop_id && c.part === d.part);
       DATA.clears = (DATA.clears || []).filter(c => !(c.prop_id === d.prop_id && c.part === d.part));
-      if (d.checked) { const x = { storm_id: d.storm_id, prop_id: d.prop_id, part: d.part, crew: AUTH.name, ts: d.ts, note: d.note || "" };
-        if (!x.note && old && (old.note || old.was_note)) { x.was_note = old.note || old.was_note; x.was_ts = old.note ? old.ts : old.was_ts; x.was_crew = old.note ? old.crew : old.was_crew; }
+      if (d.checked) { const x = { storm_id: d.storm_id, prop_id: d.prop_id, part: d.part, crew: AUTH.name, ts: d.ts, note: d.note || "", pass: !!d.pass };
+        if (!x.note && !x.pass && old && (old.note || old.was_note)) { x.was_note = old.note || old.was_note; x.was_ts = old.note ? old.ts : old.was_ts; x.was_crew = old.note ? old.crew : old.was_crew; }
         DATA.clears.push(x); } }
       break;
     case "storm_end": DATA.storm = null; DATA.clears = []; break;
@@ -183,7 +183,7 @@ function tableHTML(entries) {
 }
 function dataRows(od) {
   const salt = od.entries.map(a => ({ ts: a.ts, crew: a.crew, type: "Salt", prop: a.prop_id, area: a.area, detail: amtWord(a.amt) + (a.note ? " · " + a.note : "") }));
-  const clr = od.clear_log.map(c => ({ ts: c.ts, crew: c.crew, type: "Clearing", prop: c.prop_id, area: c.part, detail: (c.checked ? (c.note ? "Checked, not fully cleared: " + c.note : c.was_note ? `RETURN TRIP: fully cleared (not fully cleared at ${hm(c.was_ts)}${c.was_crew ? " by " + c.was_crew : ""}: ${c.was_note})` : "Checked cleared") : "Unchecked") + (c.storm_name ? " · " + c.storm_name : "") }));
+  const clr = od.clear_log.map(c => ({ ts: c.ts, crew: c.crew, type: "Clearing", prop: c.prop_id, area: c.part, detail: (c.checked ? (c.pass ? "Pass made (not fully cleared yet)" : c.note ? "Checked, not fully cleared: " + c.note : c.was_note ? `RETURN TRIP: fully cleared (not fully cleared at ${hm(c.was_ts)}${c.was_crew ? " by " + c.was_crew : ""}: ${c.was_note})` : "Checked cleared") : "Unchecked") + (c.storm_name ? " · " + c.storm_name : "") }));
   const nt = (od.notes || []).map(n => ({ ts: n.ts, crew: n.crew, type: "Shift note", prop: "", area: "", detail: n.note }));
   return [...salt, ...clr, ...nt].sort((a, b) => a.ts.localeCompare(b.ts));
 }
@@ -353,7 +353,7 @@ function viewStart() {
   let storm = `<div class="muted small">No storm right now</div>`;
   if (DATA.storm) {
     const cm = {}; (DATA.clears || []).forEach(c => { (cm[c.prop_id] = cm[c.prop_id] || {})[c.part] = c; });
-    const all = clearable(); const done = all.filter(p => (p.walks ? ["drives", "walks"] : ["drives"]).every(a => (cm[p.id] || {})[a])).length;
+    const all = clearable(); const done = all.filter(p => (p.walks ? ["drives", "walks"] : ["drives"]).every(a => { const c = (cm[p.id] || {})[a]; return c && !c.pass; })).length;
     storm = `<div class="small" style="font-weight:600">${esc(DATA.storm.name)}</div><div class="muted small">${done} of ${all.length} cleared</div>`;
   }
   const tiles = `<div class="tiles">
@@ -376,7 +376,7 @@ function viewReport(r) {
     <section class="panel"><h2>Your log</h2>
       ${rows ? `<div class="muted small">${byProp.length} propert${byProp.length === 1 ? "y" : "ies"} salted</div><div class="sumlist">${rows}</div>` : `<p class="muted" style="margin:0">No salting logged this shift.</p>`}
       ${r.storm ? (() => { const g = []; (r.clears || []).forEach(c => { let x = g.find(y => y.id === c.prop_id); if (!x) g.push(x = { id: c.prop_id, items: [] }); x.items.push(c); });
-        return `<h3 style="margin:14px 0 6px">Clearing · ${esc(r.storm)}</h3>` + (g.length ? `<div class="sumlist">${g.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.note ? " badchip" : ""}">${clearWord(c.part)} · ${c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : `<p class="muted" style="margin:0">Nothing checked off.</p>`); })() : ""}
+        return `<h3 style="margin:14px 0 6px">Clearing · ${esc(r.storm)}</h3>` + (g.length ? `<div class="sumlist">${g.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.pass ? " passchip" : c.note ? " badchip" : ""}">${clearWord(c.part)} · ${c.pass ? "pass made" : c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : `<p class="muted" style="margin:0">Nothing checked off.</p>`); })() : ""}
       ${r.note ? `<h3 style="margin:14px 0 6px">Your notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.note)}</p>` : ""}
       ${(r.fills || []).length ? `<h3 style="margin:14px 0 6px">Salt fill-ups</h3><div class="logged">${r.fills.map(f => `<span class="entry">${esc(fillWord(f))}</span>`).join("")}</div>` : ""}
     </section>`;
@@ -387,8 +387,8 @@ function pastStorms() {
   const all = clearable(); const parts = p => p.walks ? ["drives", "walks"] : ["drives"];
   return `<section class="panel"><h2>Past storms</h2>${list.length ? list.map(st => {
     const cm = {}; (st.clears || []).forEach(c => { (cm[c.prop_id] = cm[c.prop_id] || {})[c.part] = c; });
-    const ok = p => parts(p).every(a => (cm[p.id] || {})[a]); const n = all.filter(ok).length;
-    const cell = (p, a) => { if (a === "walks" && !p.walks) return `<td class="nowalk"></td>`; const c = (cm[p.id] || {})[a]; return c ? `<td class="t${c.note ? " badcell" : ""}">${c.note ? "✗" : "✓"} ${md(c.ts)} ${hm(c.ts)} · ${esc(c.crew)}${c.note ? ` · ${esc(c.note)}` : ""}${c.was_note ? `<div class="rtrip">✗ Not fully cleared ${md(c.was_ts)} ${hm(c.was_ts)}${c.was_crew ? " · " + esc(c.was_crew) : ""} · ${esc(c.was_note)} · RETURN TRIP</div>` : ""}</td>` : `<td class="t muted" style="font-weight:600">Not checked</td>`; };
+    const ok = p => parts(p).every(a => { const c = (cm[p.id] || {})[a]; return c && !c.pass; }); const n = all.filter(ok).length;
+    const cell = (p, a) => { if (a === "walks" && !p.walks) return `<td class="nowalk"></td>`; const c = (cm[p.id] || {})[a]; return c && c.pass ? `<td class="t passcell">↻ Pass made ${md(c.ts)} ${hm(c.ts)} · ${esc(c.crew)} · never fully cleared</td>` : c ? `<td class="t${c.note ? " badcell" : ""}">${c.note ? "✗" : "✓"} ${md(c.ts)} ${hm(c.ts)} · ${esc(c.crew)}${c.note ? ` · ${esc(c.note)}` : ""}${c.was_note ? `<div class="rtrip">✗ Not fully cleared ${md(c.was_ts)} ${hm(c.was_ts)}${c.was_crew ? " · " + esc(c.was_crew) : ""} · ${esc(c.was_note)} · RETURN TRIP</div>` : ""}</td>` : `<td class="t muted" style="font-weight:600">Not checked</td>`; };
     return `<details class="storm"><summary><b>${esc(st.name)}</b><span class="muted small">${fmtWhen(st.started)} to ${fmtWhen(st.ended)} · ${n}/${all.length} fully cleared</span></summary>
       <div class="tbl-wrap"><table class="log"><thead><tr><th>Property</th><th>Parking Lot(s)</th><th>Walkways</th></tr></thead><tbody>${ROUTES.map(r => `<tr class="rh"><td colspan="3">${esc(r.name)}</td></tr>` + r.props.map(p => `<tr><td>${esc(p.addr)}</td>${saltOnly(p) ? `<td colspan="2" class="muted small">Salt only, no clearing</td>` : cell(p, "drives") + cell(p, "walks")}</tr>`).join("")).join("")}</tbody></table></div></details>`;
   }).join("") : `<p class="muted" style="margin:0">When you end a storm, its checklist is saved here.</p>`}</section>`;
@@ -402,15 +402,16 @@ function viewClear() {
     : `<section class="arrive waiting"><h2>No storm in progress</h2><div class="muted">The clearing checklist shows up here when a storm is started.</div></section>`);
   const cm = {}; (DATA.clears || []).forEach(c => { (cm[c.prop_id] = cm[c.prop_id] || {})[c.part] = c; });
   const all = clearable(); const parts = p => p.walks ? ["drives", "walks"] : ["drives"];
-  const isDone = p => parts(p).every(a => (cm[p.id] || {})[a]); const done = all.filter(isDone).length;
+  const isDone = p => parts(p).every(a => { const c = (cm[p.id] || {})[a]; return c && !c.pass; }); const done = all.filter(isDone).length;
   const box = (p, a) => { const c = (cm[p.id] || {})[a];
+    if (c && c.pass) return `<button class="ck on pass" data-clearpass="${p.id}" data-part="${a}"><span class="xmark">↻</span><span><b>${clearWord(a)}</b><small>Pass made · ${hm(c.ts)} · ${esc(c.crew)}</small></span></button>`;
     if (c && c.note) return `<button class="ck on bad" data-clearfix="${p.id}" data-part="${a}"><span class="xmark">✗</span><span><b>${clearWord(a)}</b><small>Not fully cleared · ${hm(c.ts)} · ${esc(c.crew)} · ${esc(c.note)}</small></span></button>`;
     return `<label class="ck${c ? " on" : ""}" for="clr-${p.id}-${a}"><input type="checkbox" id="clr-${p.id}-${a}" data-clear="${p.id}" data-part="${a}" ${c ? "checked" : ""}><span><b>${clearWord(a)}</b>${c ? (c.was_note ? `<small class="rtrip">✗ Not fully cleared · ${hm(c.was_ts)}${c.was_crew ? " · " + esc(c.was_crew) : ""} · ${esc(c.was_note)}</small><small>✓ Fully cleared · ${hm(c.ts)} · ${esc(c.crew)}</small><small class="rtrip">Return trip</small>` : `<small>${hm(c.ts)} · ${esc(c.crew)}</small>`) : ""}</span></label>`; };
   return `${clockBar()}<section class="panel"><div class="runbar"><div><h2>${esc(DATA.storm.name)}</h2><div class="muted small">${done} of ${all.length} properties fully cleared · updates live</div></div>${owner ? `<button class="btn ghost" id="storm-end">End storm</button>` : ""}</div>
     <div class="progress"><i style="width:${all.length ? Math.round(done / all.length * 100) : 0}%"></i></div></section>
     ${ROUTES.map(r => `<h3 class="route-h">${esc(r.name)} · ${r.props.filter(p => !saltOnly(p) && isDone(p)).length}/${r.props.filter(p => !saltOnly(p)).length}</h3>` + r.props.map(p => saltOnly(p)
       ? `<div class="clear saltonly"><div style="flex:1;min-width:0"><div style="font-weight:700">${esc(p.addr)}</div>${p.client ? `<div class="muted small">${esc(p.client)}</div>` : ""}${siteBtns(p)}<div class="small" style="font-weight:600;margin-top:6px">Salt only · no clearing</div></div></div>`
-      : `<div class="clear${isDone(p) ? " done" : ""}${parts(p).some(a => ((cm[p.id] || {})[a] || {}).note) ? " bad" : ""}"><div style="flex:1;min-width:0"><div style="font-weight:700">${esc(p.addr)}</div>${p.client ? `<div class="muted small">${esc(p.client)}</div>` : ""}${siteBtns(p)}
+      : `<div class="clear${isDone(p) ? " done" : ""}${parts(p).some(a => ((cm[p.id] || {})[a] || {}).note) ? " bad" : parts(p).some(a => ((cm[p.id] || {})[a] || {}).pass) ? " pass" : ""}"><div style="flex:1;min-width:0"><div style="font-weight:700">${esc(p.addr)}</div>${p.client ? `<div class="muted small">${esc(p.client)}</div>` : ""}${siteBtns(p)}
         <div class="cks">${parts(p).map(a => box(p, a)).join("")}</div></div></div>`).join("")).join("")}${pastStorms()}`;
 }
 function viewLogs() {
@@ -554,7 +555,7 @@ async function openShiftLog(name, id, mine, backTo) {
     const cg = []; (h.clears || []).filter(c => c.checked).forEach(c => { let x = cg.find(y => y.id === c.prop_id); if (!x) cg.push(x = { id: c.prop_id, items: [] }); x.items.push(c); });
     const tag = mine ? "button" : "span";
     const salt = g.length ? `<div class="sumlist">${g.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div>${twoCol(...["drives", "walks"].map(a => x.items.filter(e => (e.area === "drives") === (a === "drives")).map(e => `<${tag} class="entry"${mine ? ` data-myentry="${e.id}"` : ""}>${e.area === "drives" ? "Parking Lot(s)" : "Walks"} · ${hm(e.ts)} · ${amtWord(e.amt)}${e.note ? " · " + esc(e.note) : ""}</${tag}>`)), PROPS[x.id] && !PROPS[x.id].walks)}</div>`).join("")}</div>` : `<p class="muted" style="margin:0">No salting logged.</p>`;
-    const clr = cg.length ? `<h3 style="margin:6px 0 0">Clearing</h3><div class="sumlist">${cg.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.note ? " badchip" : ""}">${clearWord(c.part)} · ${hm(c.ts)} · ${c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : "";
+    const clr = cg.length ? `<h3 style="margin:6px 0 0">Clearing</h3><div class="sumlist">${cg.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.pass ? " passchip" : c.note ? " badchip" : ""}">${clearWord(c.part)} · ${hm(c.ts)} · ${c.pass ? "pass made" : c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : "";
     const fl = (h.fills || []).length ? `<h3 style="margin:6px 0 0">Salt fill-ups</h3>${twoCol(...[f => /bulk/.test(f.kind), f => !/bulk/.test(f.kind)].map(k => h.fills.filter(k).map(f => `<${tag} class="entry"${mine ? ` data-myfill="${f.id}"` : ""}>${esc(fillWord(f).replace(/^(Sander|Bags)/, m => m + " · " + hm(f.ts)))}</${tag}>`)))}` : "";
     const nt = r.note ? `<h3 style="margin:6px 0 0">Shift notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.note)}</p>` : "";
     modal(`<h2>${mine ? "Shift log" : esc(name)}</h2><div class="muted small" style="margin-top:-8px"><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : "on now"} · ${dur((r.ended ? new Date(r.ended) : Date.now()) - new Date(r.started))} worked</div>
@@ -675,17 +676,22 @@ function openClearFix(pid, part) {
 }
 function openClearCheck(pid, part) {
   const p = PROPS[pid], storm = DATA.storm; if (!p || !storm) return;
+  const prev = (DATA.clears || []).find(c => c.prop_id === pid && c.part === part);
   const ask = part === "drives" ? "Make sure the whole parking lot is clear." : "Make sure all doors, walks, and the dumpster area are fully cleared.";
   modal(`<div class="muted small" style="text-transform:uppercase;letter-spacing:.08em;font-weight:700">${clearWord(part)}</div><h2 style="margin-top:-8px">Fully cleared?</h2><div class="muted small" style="margin-top:-8px">${esc(p.addr)}</div>
     <p style="margin:0;font-weight:600">${ask}</p>
     <div class="clgrid"><button class="btn yes huge" id="cl-yes">Yes, fully cleared</button><button class="btn bad huge" id="cl-no">Couldn't fully clear</button></div>
+    <button class="btn salt block huge" id="cl-pass">Pass Made</button>
+    ${prev && prev.pass ? `<div class="muted small" style="margin-top:-4px">Last pass · ${hm(prev.ts)} · ${esc(prev.crew)}</div>` : ""}
     <div id="cl-note-wrap" class="notewrap" hidden><label class="f" for="cl-note">What couldn't be cleared?<textarea id="cl-note" rows="3" placeholder="e.g. cars parked in back row, dumpster blocked"></textarea></label>
       <button class="btn bad block" id="cl-save">Check Off with Note</button></div>
-    <button class="btn ghost block" id="cancel">Cancel</button>`, (x, close) => {
-    const go = note => { close(); if (!DATA.storm || DATA.storm.id !== storm.id) return;
+    ${prev && prev.pass ? `<div class="row"><button class="btn ghost" id="cl-uncheck">Uncheck</button><button class="btn ghost" id="cancel">Cancel</button></div>` : `<button class="btn ghost block" id="cancel">Cancel</button>`}`, (x, close) => {
+    const go = (note, pass) => { close(); if (!DATA.storm || DATA.storm.id !== storm.id) return;
       if (!DATA.run) send("start_run", { id: uuid(), ts: nowIso() });
-      send("clear", { storm_id: storm.id, prop_id: pid, part, checked: true, note, ts: nowIso() }); toast(note ? "Checked off with note" : "Checked off"); };
+      send("clear", { storm_id: storm.id, prop_id: pid, part, checked: true, note, pass: !!pass, ts: nowIso() }); toast(pass ? "Pass made" : note ? "Checked off with note" : "Checked off"); };
     if (x.id === "cl-yes") go("");
+    else if (x.id === "cl-pass") go("", true);
+    else if (x.id === "cl-uncheck") { close(); confirmUncheck(pid, part); }
     else if (x.id === "cl-no") { const y = document.getElementById("cl-yes"); y.disabled = true; y.classList.add("dimmed"); x.classList.add("picked"); x.textContent = "✗ Couldn't fully clear";
       document.getElementById("cl-note-wrap").hidden = false; document.getElementById("cl-note").focus(); }
     else if (x.id === "cl-save") { const n = document.getElementById("cl-note").value.trim(); if (!n) { toast("Add a note about what couldn't be cleared"); return; } go(n); }
@@ -829,6 +835,7 @@ app.addEventListener("click", ev => {
   const t = ev.target.closest("button"); if (!t) return;
   if (t.id === "login") { signIn(); return; }
   if (t.dataset.salted) { openQuick(UI.here, t.dataset.salted); return; }
+  if (t.dataset.clearpass) { openClearCheck(t.dataset.clearpass, t.dataset.part); return; }
   if (t.dataset.clearfix) { openClearFix(t.dataset.clearfix, t.dataset.part); return; }
   if (t.dataset.sitemap) { openSiteMap(t.dataset.sitemap); return; }
   if (t.dataset.mapup) { pickSiteMap(t.dataset.mapup); return; }

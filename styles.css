@@ -221,6 +221,12 @@ body.locked{position:fixed;left:0;right:0;width:100%;overflow:hidden}
 .sitebtns .btn.sm{min-height:34px;font-size:14px;padding:4px 10px}
 button.ck{font:inherit;color:var(--ink);text-align:left;width:100%}
 .ck .xmark{width:36px;height:36px;flex:none;display:flex;align-items:center;justify-content:center;background:#c62828;color:#fff;border-radius:6px;font-size:26px;font-weight:800;line-height:1}
+.ck.pass{border-color:var(--salt);background:var(--warn-bg)}
+.ck.pass small{color:var(--salt);white-space:normal}
+.ck.pass .xmark{background:var(--salt);color:#fff}
+.clear.pass{background:var(--warn-bg);border-color:var(--salt);border-width:4px;border-style:solid}
+td.passcell{color:var(--salt);background:var(--warn-bg);font-weight:600}
+.entry.passchip{background:var(--warn-bg);color:var(--salt)}
 .rtrip{color:#c62828 !important;font-weight:700;white-space:normal;font-size:12px}
 .redsoft{background:var(--bad-bg);color:#c62828;border:2px solid #c62828;border-radius:10px;padding:10px 12px;font-weight:700}
 .tabs.six button{font-size:13px;padding:14px 1px;letter-spacing:-.01em}
