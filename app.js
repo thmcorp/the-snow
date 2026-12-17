@@ -187,6 +187,7 @@ function dataRows(od) {
   const nt = (od.notes || []).map(n => ({ ts: n.ts, crew: n.crew, type: "Shift note", prop: "", area: "", detail: n.note }));
   return [...salt, ...clr, ...nt].sort((a, b) => a.ts.localeCompare(b.ts));
 }
+const emptyCls = x => x.kind && /^(empty|left)/.test(x.kind) ? " emptychip" : "";
 const fillWord = x => x.kind && x.kind.startsWith("left") ? `Left on truck · ${x.kind === "left_bulk" ? "sander" : "bags"}${x.note ? " · " + x.note : ""}` : x.kind && x.kind.startsWith("empty") ? `Emptied ${x.kind === "empty_bulk" ? "sander" : "bags"}${x.yard ? " · " + x.yard : ""}${x.note ? " · " + x.note : ""}` : x.kind === "bulk" ? `Sander${x.yard ? " · " + x.yard : ""}` : `Bags · ${x.bags || "?"}${x.yard ? " · " + x.yard : ""}`;
 const areaWord = r => r.area === "walks" ? "Walkways" : r.area === "" ? "" : "Parking Lot(s)";
 const clearWord = a => a === "drives" ? "Parking Lot(s)" : "Walkways";
@@ -257,7 +258,7 @@ function fillCard() {
   return `<section class="arrive fillcard"><div class="gps fillhead">Salt fill-up</div>
     <div class="muted small" style="font-weight:600">Tap when you load the truck.</div>
     <div class="acts"><button class="btn salt huge" data-fill="bulk">Sander</button><button class="btn walk huge" data-fill="bags">Bags</button></div>
-    ${mine.length ? `<div class="muted small" style="font-weight:600">Fill-ups this shift (tap to fix)</div>${twoCol(...[x => /bulk/.test(x.kind), x => !/bulk/.test(x.kind)].map(f => mine.filter(f).map(x => `<button class="entry" data-fillfix="${x.id}">${esc(fillWord(x).replace(/^(Sander|Bags)/, m => m + " · " + hm(x.ts)))}</button>`)))}` : ""}
+    ${mine.length ? `<div class="muted small" style="font-weight:600">Fill-ups this shift (tap to fix)</div>${twoCol(...[x => /bulk/.test(x.kind), x => !/bulk/.test(x.kind)].map(f => mine.filter(f).map(x => `<button class="entry${emptyCls(x)}" data-fillfix="${x.id}">${esc(fillWord(x).replace(/^(Sander|Bags)/, m => m + " · " + hm(x.ts)))}</button>`)))}` : ""}
   </section>`;
 }
 const mapsQ = p => p.lat != null ? `${p.lat},${p.lng}` : p.addr.replace(/Smtihfield/i, "Smithfield").replace(/\bGW\b/, "George Washington Hwy");
@@ -367,18 +368,18 @@ function viewStart() {
 setInterval(() => document.querySelectorAll(".elapsed").forEach(e => { e.textContent = dur(Date.now() - new Date(e.dataset.since)); }), 20000);
 function viewReport(r) {
   const byProp = []; (r.entries || []).forEach(e => { let g = byProp.find(x => x.id === e.prop_id); if (!g) byProp.push(g = { id: e.prop_id, items: [] }); g.items.push(e); });
-  const rows = byProp.map(g => `<div class="sumrow"><div style="font-weight:700">${esc(propName(g.id))}</div><div class="logged">${g.items.map(e => `<span class="entry">${e.area === "drives" ? "Parking Lot(s)" : "Walks"} · ${amtWord(e.amt)}${e.note ? " (" + esc(e.note) + ")" : ""}</span>`).join("")}</div></div>`).join("");
+  const rows = byProp.map(g => `<div class="sumrow"><div style="font-weight:700">${esc(propName(g.id))}</div><div class="logged">${g.items.map(e => `<button class="entry" data-rentry="${e.id}">${e.area === "drives" ? "Parking Lot(s)" : "Walks"} · ${amtWord(e.amt)}${e.note ? " (" + esc(e.note) + ")" : ""}</button>`).join("")}</div></div>`).join("");
   return `<section class="arrive shift"><div class="gps"><span class="dot off"></span>Clocked out</div>
     <div class="muted small" style="font-weight:600;text-transform:uppercase;letter-spacing:.06em">Time worked</div>
     <div class="clock">${esc(r.time || "")}</div>
     ${r.started ? `<div class="muted small">${hm(r.started)} to ${hm(r.ended)}</div>` : ""}
     <button class="btn salt block" id="new-run">Done</button></section>
-    <section class="panel"><h2>Your log</h2>
+    <section class="panel"><h2>Your log</h2>${(r.entries || []).length || (r.fills || []).length ? `<div class="muted small" style="margin-top:-6px">Tap an entry or fill-up to fix it.</div>` : ""}
       ${rows ? `<div class="muted small">${byProp.length} propert${byProp.length === 1 ? "y" : "ies"} salted</div><div class="sumlist">${rows}</div>` : `<p class="muted" style="margin:0">No salting logged this shift.</p>`}
       ${r.storm ? (() => { const g = []; (r.clears || []).forEach(c => { let x = g.find(y => y.id === c.prop_id); if (!x) g.push(x = { id: c.prop_id, items: [] }); x.items.push(c); });
         return `<h3 style="margin:14px 0 6px">Clearing · ${esc(r.storm)}</h3>` + (g.length ? `<div class="sumlist">${g.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.pass ? " passchip" : c.note ? " badchip" : ""}">${clearWord(c.part)} · ${c.pass ? "pass made" : c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : `<p class="muted" style="margin:0">Nothing checked off.</p>`); })() : ""}
       ${r.note ? `<h3 style="margin:14px 0 6px">Your notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.note)}</p>` : ""}
-      ${(r.fills || []).length ? `<h3 style="margin:14px 0 6px">Salt fill-ups</h3><div class="logged">${r.fills.map(f => `<span class="entry">${esc(fillWord(f))}</span>`).join("")}</div>` : ""}
+      ${(r.fills || []).length ? `<h3 style="margin:14px 0 6px">Salt fill-ups</h3><div class="logged">${r.fills.map(f => `<button class="entry${emptyCls(f)}" data-rfill="${f.id}">${esc(fillWord(f))}</button>`).join("")}</div>` : ""}
     </section>`;
 }
 function pastStorms() {
@@ -428,7 +429,7 @@ function viewLogs() {
     <button class="btn salt" id="dl-range" ${any ? "" : "disabled"}>Download Excel log (${od.entries.length} entries)</button></section>
     ${tableHTML(od.entries)}
     <section class="panel"><h2>Salt fill-ups</h2><div class="muted small">When drivers loaded their trucks, newest first.</div>
-    ${od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Filled with</th></tr></thead><tbody>${[...od.fills].reverse().map(x => `<tr><td class="t">${md(x.ts)} ${hm(x.ts)}</td><td><b>${esc(x.crew)}</b></td><td>${esc(fillWord(x))}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted" style="margin:0">No fill-ups logged yet.</p>`}</section>
+    ${od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Filled with</th></tr></thead><tbody>${[...od.fills].reverse().map(x => `<tr><td class="t">${md(x.ts)} ${hm(x.ts)}</td><td><b>${esc(x.crew)}</b></td><td${emptyCls(x) ? ' class="emptycell"' : ""}>${esc(fillWord(x))}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted" style="margin:0">No fill-ups logged yet.</p>`}</section>
     <section class="panel"><h2>Shift notes</h2><div class="muted small">Notes drivers left when clocking out, newest first.</div>
     ${(od.notes || []).length ? `<div class="shiftlist">${[...od.notes].reverse().map(n => `<div class="shiftrow"><div><b>${esc(n.crew)}</b> · ${md(n.ts)} ${hm(n.ts)}</div><div style="white-space:pre-wrap">${esc(n.note)}</div></div>`).join("")}</div>` : `<p class="muted" style="margin:0">No shift notes yet.</p>`}</section>
     <section class="panel"><h2>Log data</h2><div class="muted small">Every salt entry and clearing check-off with who did it, newest first.</div>
@@ -556,7 +557,7 @@ async function openShiftLog(name, id, mine, backTo) {
     const tag = mine ? "button" : "span";
     const salt = g.length ? `<div class="sumlist">${g.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div>${twoCol(...["drives", "walks"].map(a => x.items.filter(e => (e.area === "drives") === (a === "drives")).map(e => `<${tag} class="entry"${mine ? ` data-myentry="${e.id}"` : ""}>${e.area === "drives" ? "Parking Lot(s)" : "Walks"} · ${hm(e.ts)} · ${amtWord(e.amt)}${e.note ? " · " + esc(e.note) : ""}</${tag}>`)), PROPS[x.id] && !PROPS[x.id].walks)}</div>`).join("")}</div>` : `<p class="muted" style="margin:0">No salting logged.</p>`;
     const clr = cg.length ? `<h3 style="margin:6px 0 0">Clearing</h3><div class="sumlist">${cg.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.pass ? " passchip" : c.note ? " badchip" : ""}">${clearWord(c.part)} · ${hm(c.ts)} · ${c.pass ? "pass made" : c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : "";
-    const fl = (h.fills || []).length ? `<h3 style="margin:6px 0 0">Salt fill-ups</h3>${twoCol(...[f => /bulk/.test(f.kind), f => !/bulk/.test(f.kind)].map(k => h.fills.filter(k).map(f => `<${tag} class="entry"${mine ? ` data-myfill="${f.id}"` : ""}>${esc(fillWord(f).replace(/^(Sander|Bags)/, m => m + " · " + hm(f.ts)))}</${tag}>`)))}` : "";
+    const fl = (h.fills || []).length ? `<h3 style="margin:6px 0 0">Salt fill-ups</h3>${twoCol(...[f => /bulk/.test(f.kind), f => !/bulk/.test(f.kind)].map(k => h.fills.filter(k).map(f => `<${tag} class="entry${emptyCls(f)}"${mine ? ` data-myfill="${f.id}"` : ""}>${esc(fillWord(f).replace(/^(Sander|Bags)/, m => m + " · " + hm(f.ts)))}</${tag}>`)))}` : "";
     const nt = r.note ? `<h3 style="margin:6px 0 0">Shift notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.note)}</p>` : "";
     modal(`<h2>${mine ? "Shift log" : esc(name)}</h2><div class="muted small" style="margin-top:-8px"><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : "on now"} · ${dur((r.ended ? new Date(r.ended) : Date.now()) - new Date(r.started))} worked</div>
       ${mine ? `<div class="muted small">Tap an entry or fill-up to fix it.</div>` : ""}
@@ -568,7 +569,7 @@ async function openShiftLog(name, id, mine, backTo) {
     if (en) { const e = h.entries.find(x => x.id === en.dataset.myentry); if (e) openEdit(e, (act, d) => { if (act === "delete") h.entries = h.entries.filter(x => x.id !== e.id); else Object.assign(e, d); show(); }, show); return; }
     const fi = t.closest("[data-myfill]");
     if (fi) { const f = h.fills.find(x => x.id === fi.dataset.myfill); if (!f) return;
-      openFillEdit(f, (act, d) => { if (act === "delete") h.fills = h.fills.filter(x => x.id !== f.id); else { if (d.yard) f.yard = d.yard; if (d.bags != null) f.bags = d.bags; } show(); }, show); }
+      openFillEdit(f, (act, d) => { if (act === "delete") h.fills = h.fills.filter(x => x.id !== f.id); else { if (d.yard) f.yard = d.yard; if (d.bags != null) f.bags = d.bags; if (d.note != null) f.note = d.note; } show(); }, show); }
   };
   modal(`<h2>${mine ? "Shift log" : esc(name)}</h2><p class="muted" style="margin:0">Loading…</p>${back}`, onB);
   try { h = await rpc("shift", { id }, mine ? "my_logs" : "crew_history"); } catch (e) { h = null; }
@@ -738,6 +739,7 @@ function openLogNote(pid) {
   document.getElementById("log-note").focus();
 }
 function openFillEdit(f, onDone, onCancel) {
+  if (/^empty_|^left_bags$/.test(f.kind)) { openEmptyEdit(f, onDone, onCancel); return; }
   if (f.kind !== "bulk" && f.kind !== "bags") { confirmBox("Remove this entry?", `${fillWord(f)} at ${hm(f.ts)}.`, "Remove", () => { send("fill_delete", { id: f.id }); toast("Removed"); if (onDone) onDone("delete"); }); return; }
   const bags = f.kind === "bags"; let yard = f.yard, n = f.bags;
   const yards = bags ? YARDS_BAGS : YARDS_BULK;
@@ -753,6 +755,28 @@ function openFillEdit(f, onDone, onCancel) {
       if (t.id === "fe-save") { const d = { id: f.id, yard }; if (bags) d.bags = +document.getElementById("fe-bags").value;
         close(); send("fill_edit", d); toast("Fill-up updated"); if (onDone) onDone("edit", d); }
     });
+  draw();
+}
+// Emptied / left-on-truck entries: saved again with the same id (remove + re-log, in order).
+function openEmptyEdit(f, onDone, onCancel) {
+  const sander = f.kind === "empty_bulk", left = f.kind === "left_bags"; let yard = f.yard;
+  const draw = () => { modal(`<div class="muted small" style="text-transform:uppercase;letter-spacing:.08em;font-weight:700">${left ? "Left on truck · bags" : sander ? "Emptied sander" : "Emptied bags"} · ${md(f.ts)} ${hm(f.ts)}</div><h2>Edit this entry</h2>
+    ${!sander && !left ? `<label class="f" for="ee-bags">How many bags?<select id="ee-bags">${Array.from({ length: 50 }, (_, i) => i + 1).map(i => `<option value="${i}" ${i === +f.bags ? "selected" : ""}>${i}</option>`).join("")}</select></label>` : ""}
+    ${left ? "" : `<div class="muted small" style="font-weight:600">At which Storage Facility?</div>
+    <div class="locs small-locs">${(sander ? YARDS_BULK : YARDS_BAGS).map(l => `<button class="btn walk${l === yard ? " picked" : ""}" data-eeyard="${l}">${l}</button>`).join("")}</div>`}
+    ${sander || left ? `<label class="f" for="ee-note">${left ? "About how many bags are on the truck?" : "About how much?"}<input type="text" id="ee-note" value="${esc(f.note || "")}"></label>` : ""}
+    <hr class="sheetline"><button class="btn yes block" id="ee-save">Save changes</button>
+    <div class="row"><button class="btn bad" id="ee-del">Remove entry</button><button class="btn ghost" id="${onCancel ? "ee-cancel" : "cancel"}">Cancel</button></div>`, (t, close) => {
+      const y = t.closest("[data-eeyard]"); if (y) { const b = document.getElementById("ee-bags"), n = document.getElementById("ee-note"); if (b) f._b = b.value; if (n) f._n = n.value; yard = y.dataset.eeyard; draw(); return; }
+      if (t.id === "ee-cancel") { onCancel(); return; }
+      if (t.id === "ee-del") { sureRemove("this entry", () => { send("fill_delete", { id: f.id }); toast("Entry removed"); if (onDone) onDone("delete"); }, () => openEmptyEdit(f, onDone, onCancel)); return; }
+      if (t.id === "ee-save") {
+        const b = document.getElementById("ee-bags"), n = document.getElementById("ee-note");
+        const d = { id: f.id, kind: f.kind, yard: left ? null : yard, bags: b ? +b.value : null, note: b ? `${b.value} bags` : n.value.trim(), run_id: f.run_id || null, ts: f.ts };
+        if ((sander || left) && !d.note) { toast(left ? "Write about how many bags are on the truck" : "Write about how much was emptied"); return; }
+        delete f._b; delete f._n; close(); send("fill_delete", { id: f.id }); send("empty", d); toast("Entry updated"); if (onDone) onDone("edit", d); }
+    });
+    const b = document.getElementById("ee-bags"), n = document.getElementById("ee-note"); if (b && f._b) b.value = f._b; if (n && f._n != null) n.value = f._n; };
   draw();
 }
 function openEdit(e, onDone, onCancel) {
@@ -853,6 +877,10 @@ app.addEventListener("click", ev => {
   if (t.dataset.mapup) { pickSiteMap(t.dataset.mapup); return; }
   if (t.dataset.maprm) { const id = t.dataset.maprm; confirmBox("Remove this site map?", "Crews will no longer see it.", "Remove", () => rpc("remove", { prop_id: id }, "site_map").then(() => { UI.maps = (UI.maps || []).filter(x => x !== id); LS.set("maps", UI.maps); toast("Site map removed"); render(); }).catch(() => toast("Couldn't remove. Check your signal."))); return; }
   if (t.closest && t.closest("[data-maps]")) { openMaps(t.closest("[data-maps]").dataset.maps); return; }
+  if (t.dataset.rentry && UI.report) { const R = UI.report, e = (R.entries || []).find(x => x.id === t.dataset.rentry); if (!e) return;
+    openEdit(e, (act, d) => { if (act === "delete") R.entries = R.entries.filter(x => x.id !== e.id); else Object.assign(e, d); render(); }); return; }
+  if (t.dataset.rfill && UI.report) { const R = UI.report, f = (R.fills || []).find(x => x.id === t.dataset.rfill); if (!f) return;
+    openFillEdit(f, (act, d) => { if (act === "delete") R.fills = R.fills.filter(x => x.id !== f.id); else { if (d.yard) f.yard = d.yard; if (d.bags != null) f.bags = d.bags; if (d.note != null) f.note = d.note; } render(); }); return; }
   if (t.dataset.lognote) { openLogNote(t.dataset.lognote); return; }
   if (t.dataset.entry) { const e = DATA.entries.find(a => a.id === t.dataset.entry) || (UI.propSalt || []).find(a => a.id === t.dataset.entry && (a.crew || "").trim().toLowerCase() === AUTH.name.trim().toLowerCase()); if (e) openEdit(e, () => loadPropSalt(UI.here)); return; }
   if (t.id === "finish") { openEndShift(); return; }
