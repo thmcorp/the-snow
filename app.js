@@ -629,20 +629,32 @@ function openEndShift() {
       const n = document.getElementById("left-note").value.trim(); if (!n) { toast("Write about how many bags are on the truck"); return; }
       stepNotes(() => send("empty", { id: uuid(), kind: "left_bags", yard: null, note: n, run_id: DATA.run.id, ts: nowIso() })); });
     document.getElementById("left-note").focus(); };
-  const step2 = () => modal(`<h2>Salt emptied out</h2><div class="muted small" style="margin-top:-8px">At what Storage Facility was it emptied?</div>
-    <div class="locs small-locs">${YARDS_BAGS.map(l => `<button class="btn walk" data-emloc="${l}">${l}</button>`).join("")}</div>
-    <button class="btn ghost block" id="cancel">Cancel</button>`, x => { const l = x.closest("[data-emloc]"); if (l) { E.yard = l.dataset.emloc; step3(); } });
-  const step3 = () => modal(`<h2>Salt emptied out</h2><div class="muted small" style="margin-top:-8px">${esc(E.yard)} · Was it sander or bags?</div>
-    <div class="clgrid"><button class="btn salt huge" data-emkind="empty_bulk">Sander</button><button class="btn walk huge" data-emkind="empty_bags">Bags</button></div>
-    <button class="btn ghost block" id="cancel">Cancel</button>`, x => { const k = x.closest("[data-emkind]"); if (k) { E.kind = k.dataset.emkind; step4(); } });
-  const step4 = () => { modal(`<h2>Salt emptied out</h2><div class="muted small" style="margin-top:-8px">${esc(E.yard)} · ${E.kind === "empty_bulk" ? "Sander" : "Bags"}</div>
-    <div class="notewrap"><label class="f" for="em-note">About how much?<textarea id="em-note" rows="3" placeholder="e.g. half a sander, about 10 bags"></textarea></label>
+  const step2 = () => modal(`<h2>Salt emptied out</h2><div class="muted small" style="margin-top:-8px">Was it sander or bags?</div>
+    <div class="clgrid"><button class="btn salt huge" id="em-sander">Sander</button><button class="btn walk huge" id="em-bags">Bags</button></div>
+    <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
+      if (x.id === "em-sander") stepEmSander();
+      else if (x.id === "em-bags") stepEmBags(); });
+  const stepEmSander = () => modal(`<h2>Sander</h2><div class="muted small" style="margin-top:-8px">At which Storage Facility was it emptied?</div>
+    <div class="locs">${YARDS_BULK.map(l => `<button class="btn salt huge" data-emloc="${l}">${l}</button>`).join("")}</div>
+    <button class="btn ghost block" id="cancel">Cancel</button>`, x => { const l = x.closest("[data-emloc]"); if (l) { E.yard = l.dataset.emloc; stepEmSanderAmt(); } });
+  const stepEmSanderAmt = () => { modal(`<h2>Sander emptied</h2><div class="muted small" style="margin-top:-8px">${esc(E.yard)}</div>
+    <div class="notewrap"><label class="f" for="em-note">About how much?<textarea id="em-note" rows="2" placeholder="e.g. half a sander"></textarea></label>
     <button class="btn bad block huge" id="em-done">Next</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id !== "em-done") return;
       const n = document.getElementById("em-note").value.trim(); if (!n) { toast("Write about how much was emptied"); return; }
-      const k = E.kind, y = E.yard; stepNotes(() => send("empty", { id: uuid(), kind: k, yard: y, note: n, run_id: DATA.run.id, ts: nowIso() })); });
+      const y = E.yard; stepNotes(() => send("empty", { id: uuid(), kind: "empty_bulk", bags: null, yard: y, note: n, run_id: DATA.run.id, ts: nowIso() })); });
     document.getElementById("em-note").focus(); };
+  const stepEmBags = () => { modal(`<h2>Bags emptied</h2>
+    <label class="f" for="em-count">1. How many bags?<select id="em-count"><option value="">Select…</option>${Array.from({ length: 50 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}</select></label>
+    <div class="muted small" style="font-weight:600">2. At which Storage Facility were they emptied? <span id="em-hint">(pick the number of bags first)</span></div>
+    <div class="locs small-locs">${YARDS_BAGS.map(l => `<button class="btn walk" data-embagloc="${l}" disabled>${l}</button>`).join("")}</div>
+    <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
+      const bl = x.closest("[data-embagloc]"); if (!bl) return;
+      const n = +document.getElementById("em-count").value; if (!n) { toast("Pick how many bags first"); return; }
+      const y = bl.dataset.embagloc; stepNotes(() => send("empty", { id: uuid(), kind: "empty_bags", bags: n, yard: y, note: `${n} bags`, run_id: DATA.run.id, ts: nowIso() })); });
+    document.getElementById("em-count").onchange = ev => { const on = !!ev.target.value;
+      document.querySelectorAll("[data-embagloc]").forEach(b => b.disabled = !on); document.getElementById("em-hint").hidden = on; }; };
   const stepNotes = pre => { modal(`<h2>Shift Notes</h2><p style="margin:-6px 0 0;font-size:18px;font-weight:600;line-height:1.35">Anything broken or damaged Tyler should know about. If nothing, leave blank</p>
     <div class="notewrap"><label class="f" for="shift-note">Notes<textarea id="shift-note" rows="4" placeholder="e.g. shovel handle broke, snowblower won't start"></textarea></label>
     <button class="btn bad block huge" id="shift-done">Clock out</button></div>
