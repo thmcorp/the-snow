@@ -301,3 +301,7 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .tiles .tile{min-height:96px}
 /* No accidental zoom: double-tap zoom off everywhere; pinch only inside an open site map (JS blocks it elsewhere) */
 .sheetview .sv-scroll{touch-action:pan-x pan-y}
+/* Sign-in screen: navy background so the big THM logo is white like the top-left one */
+body.signin{background:var(--bar)}
+body.signin .thm-logo{background:#fff}
+body.signin .tagline{color:#fff}
