@@ -492,20 +492,19 @@ function viewHome() {
   const cfgMissing = !CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY;
   return `<section class="home">
     <div class="thm-logo" role="img" aria-label="THM Corp: Sitework, Excavation, Utilities"></div>
-    <div class="snow-tag" role="img" aria-label="Snow"></div>
+    <div class="tagline">Salt &amp; Clearing Log</div>
     <section class="panel" style="width:100%;text-align:left">
       <label class="f" for="login-name">Your name<input type="text" id="login-name" placeholder="Type your name" autocomplete="name" value="${esc(LS.get("lastName", ""))}"></label>
       <label class="f" for="login-pin">PIN<input type="password" id="login-pin" inputmode="numeric" autocomplete="current-password" placeholder="Crew PIN"></label>
       <button class="btn salt block huge" id="login">Sign in</button>
       ${cfgMissing ? `<div class="err small">This app isn't connected to its database yet.</div>` : ""}
     </section>
-    <div class="tagline">Salt &amp; Clearing Log</div>
   </section>`;
 }
 function render() {
   const app = document.getElementById("app");
   const tabs = document.querySelector(".tabs"), who = document.getElementById("who-bar");
-  if (!AUTH || !DATA) { tabs.hidden = true; who.innerHTML = ""; app.innerHTML = viewHome(); return; }
+  if (!AUTH || !DATA) { tabs.hidden = true; who.innerHTML = `<span class="top-snow" role="img" aria-label="Snow"></span>`; app.innerHTML = viewHome(); return; }
   buildRoutes();
   tabs.hidden = false;
   who.innerHTML = `<span class="small"><b>${esc(AUTH.name)}</b></span><button class="linkbtn" id="logout">Sign out</button>`;

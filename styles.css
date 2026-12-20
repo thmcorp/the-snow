@@ -28,6 +28,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16p
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bar)}
 .wrap{max-width:720px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);color:var(--bar-ink)}
+.top-snow{display:block;width:78px;aspect-ratio:90.35/22;background:var(--bar-ink);-webkit-mask:url(icons/snow-word.svg?v=2) center/contain no-repeat;mask:url(icons/snow-word.svg?v=2) center/contain no-repeat}
 .top-logo{width:116px;margin-block:3px!important;aspect-ratio:950.4/219;margin:0;background:var(--bar-ink);-webkit-mask:url(icons/thm-corp.svg) left center/contain no-repeat;mask:url(icons/thm-corp.svg) left center/contain no-repeat;flex:none}
 header.top .linkbtn{color:var(--bar-ink);text-decoration:underline}
 header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:10px}
@@ -99,7 +100,7 @@ details.storm .tbl-wrap{margin-top:10px}
 .home{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding-block:40px 20px}
 .thm-logo{width:min(300px,82%);aspect-ratio:957/312;background:var(--ink);-webkit-mask:url(icons/thm-logo.svg) center/contain no-repeat;mask:url(icons/thm-logo.svg) center/contain no-repeat;margin-bottom:10px}
 .snow-tag{width:110px;aspect-ratio:90.35/22;margin-bottom:10px;background:var(--ink);-webkit-mask:url(icons/snow-word.svg?v=2) center/contain no-repeat;mask:url(icons/snow-word.svg?v=2) center/contain no-repeat;margin-top:4px}
-.tagline{font-family:"Saira Semi Condensed",var(--display);font-weight:700;font-size:15px;letter-spacing:.3em;text-transform:uppercase;color:var(--ink);margin-top:6px;padding-left:.3em}
+.tagline{font-family:"Saira Semi Condensed",var(--display);font-weight:700;font-size:15px;letter-spacing:.3em;text-transform:uppercase;color:var(--ink);margin:2px 0 10px;padding-left:.3em}
 .brand{font-family:var(--display);font-size:56px;font-weight:700;letter-spacing:.02em;line-height:1;color:var(--accent)}
 .who-bar{display:flex;align-items:center;gap:10px}
 .linkbtn{border:0;background:none;color:var(--accent);font-weight:700;font-size:14px;padding:6px}
