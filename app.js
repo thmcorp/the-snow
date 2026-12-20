@@ -181,6 +181,25 @@ function tableHTML(entries) {
     sheetRows(entries).map(r => r.heading ? `<tr class="rh"><td colspan="3">${esc(r.heading)}</td></tr>` :
       `<tr><td>${esc(r.prop)}</td><td class="t${r.fd ? " fresh" : ""}">${esc(r.drives)}</td>${r.nowalk ? `<td class="nowalk" title="No walkway salting"></td>` : `<td class="t${r.fw ? " fresh" : ""}">${esc(r.walks)}</td>`}</tr>`).join("")}</tbody></table></div>`;
 }
+function logDataTable(rows) {
+  return `<div class="tbl-wrap"><table class="log" style="min-width:600px"><thead><tr><th>When</th><th>Driver</th><th>Type</th><th>Property</th><th>Area</th><th>Detail</th></tr></thead><tbody>${
+      rows.map(r => `<tr><td class="t">${md(r.ts)} ${hm(r.ts)}</td><td><b>${esc(r.crew)}</b></td><td>${r.type}</td><td>${esc(propName(r.prop))}</td><td>${areaWord(r)}</td><td class="t">${esc(r.detail)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+// Full-screen sheet preview: whole sheet fits the screen (pinch to zoom), tap a row to mark your place.
+function openSheetView(which) {
+  const od = UI.ownerData; if (!od) return;
+  const title = which === "main" ? "Main salt log" : "Log data";
+  const html = which === "main" ? tableHTML(od.entries) : logDataTable(dataRows(od).reverse());
+  const v = document.createElement("div"); v.className = "mapview sheetview fit";
+  v.innerHTML = `<div class="mapbar"><div><b>${title}</b><div class="small">Tap a row to mark your place · pinch to zoom</div></div><div style="display:flex;gap:8px"><button class="btn ghost sm" id="sv-size">Actual size</button><button class="btn ghost sm" id="sv-close">Close</button></div></div><div class="mapscroll sv-scroll">${html}</div>`;
+  document.body.appendChild(v);
+  const sc = v.querySelector(".sv-scroll"), tbl = v.querySelector("table");
+  const fit = () => { tbl.style.zoom = ""; if (!v.classList.contains("fit")) return; const w = tbl.scrollWidth + 2, avail = sc.clientWidth - 18; tbl.style.zoom = w > avail ? String(avail / w) : ""; };
+  fit(); window.addEventListener("resize", fit);
+  v.querySelector("#sv-close").onclick = () => { window.removeEventListener("resize", fit); v.remove(); };
+  v.querySelector("#sv-size").onclick = ev => { v.classList.toggle("fit"); ev.target.textContent = v.classList.contains("fit") ? "Actual size" : "Fit to screen"; fit(); };
+  tbl.addEventListener("click", ev => { const tr = ev.target.closest("tbody tr"); if (!tr || tr.classList.contains("rh")) return; const on = !tr.classList.contains("marked"); tbl.querySelectorAll("tr.marked").forEach(x => x.classList.remove("marked")); if (on) tr.classList.add("marked"); });
+}
 function dataRows(od) {
   const salt = od.entries.map(a => ({ ts: a.ts, crew: a.crew, type: "Salt", prop: a.prop_id, area: a.area, detail: amtWord(a.amt) + (a.note ? " · " + a.note : "") }));
   const clr = od.clear_log.map(c => ({ ts: c.ts, crew: c.crew, type: "Clearing", prop: c.prop_id, area: c.part, detail: (c.checked ? (c.pass ? "Pass made (not fully cleared yet)" : c.note ? "Checked, not fully cleared: " + c.note : c.was_note ? `RETURN TRIP: fully cleared (not fully cleared at ${hm(c.was_ts)}${c.was_crew ? " by " + c.was_crew : ""}: ${c.was_note})` : "Checked cleared") : "Unchecked") + (c.storm_name ? " · " + c.storm_name : "") }));
@@ -427,15 +446,15 @@ function viewLogs() {
     ${active.length ? `<div class="small">${active.map(r => `<b>${esc(r.crew)}</b> is on the clock · since ${hm(r.started)} · ${r.stops} stop${r.stops === 1 ? "" : "s"} so far`).join("<br>")}</div>` : `<div class="muted small">Nobody is on the clock right now.</div>`}
     <div class="muted small">New entries show up here within a few seconds of a driver tapping Salted. Entries from the last 15 minutes are highlighted.</div>
     <div class="daterow"><label class="f" for="from">From<input type="date" id="from" value="${UI.from}"></label><label class="f" for="to">To<input type="date" id="to" value="${UI.to}"></label></div>
-    <button class="btn salt" id="dl-range" ${any ? "" : "disabled"}>Download Excel log (${od.entries.length} entries)</button></section>
+    <button class="btn salt" id="dl-range" ${any ? "" : "disabled"}>Download Excel log (${od.entries.length} entries)</button>
+    <button class="btn ghost" data-sheetview="main">View whole sheet</button></section>
     ${tableHTML(od.entries)}
     <section class="panel"><h2>Salt fill-ups</h2><div class="muted small">When drivers loaded their trucks, newest first.</div>
     ${od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Filled with</th></tr></thead><tbody>${[...od.fills].reverse().map(x => `<tr><td class="t">${md(x.ts)} ${hm(x.ts)}</td><td><b>${esc(x.crew)}</b></td><td>${esc(fillWord(x))}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted" style="margin:0">No fill-ups logged yet.</p>`}</section>
     <section class="panel"><h2>Shift notes</h2><div class="muted small">Notes drivers left when clocking out, newest first.</div>
     ${(od.notes || []).length ? `<div class="shiftlist">${[...od.notes].reverse().map(n => `<div class="shiftrow"><div><b>${esc(n.crew)}</b> · ${md(n.ts)} ${hm(n.ts)}</div><div style="white-space:pre-wrap">${esc(n.note)}</div></div>`).join("")}</div>` : `<p class="muted" style="margin:0">No shift notes yet.</p>`}</section>
     <section class="panel"><h2>Log data</h2><div class="muted small">Every salt entry and clearing check-off with who did it, newest first.</div>
-    ${rows.length ? `<div class="tbl-wrap"><table class="log" style="min-width:600px"><thead><tr><th>When</th><th>Driver</th><th>Type</th><th>Property</th><th>Area</th><th>Detail</th></tr></thead><tbody>${
-      rows.slice(0, UI.allFeed ? 99999 : 15).map(r => `<tr><td class="t">${md(r.ts)} ${hm(r.ts)}</td><td><b>${esc(r.crew)}</b></td><td>${r.type}</td><td>${esc(propName(r.prop))}</td><td>${areaWord(r)}</td><td class="t">${esc(r.detail)}</td></tr>`).join("")}</tbody></table></div>
+    ${rows.length ? `<button class="btn ghost" data-sheetview="data">View whole sheet</button>${logDataTable(rows.slice(0, UI.allFeed ? 99999 : 15))}
       ${rows.length > 15 && !UI.allFeed ? `<button class="btn ghost" id="all-feed">Show all ${rows.length} entries</button>` : ""}` : `<p class="muted" style="margin:0">Nothing logged yet.</p>`}</section>`;
 }
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -915,6 +934,7 @@ app.addEventListener("click", ev => {
   }
   if (t.id === "dl-range") { exportXlsx(UI.ownerData); return; }
   if (t.id === "all-feed") { UI.allFeed = true; render(); return; }
+  if (t.dataset && t.dataset.sheetview) { openSheetView(t.dataset.sheetview); return; }
   if (t.id === "geocode") { geocodeMissing(t); return; }
   if (t.id === "storm-start") { const n = document.getElementById("storm-name").value.trim();
     rpc("storm_start", { name: n }).then(() => { toast("Storm started. Crews can see the checklist now."); refresh(); }).catch(() => toast("Couldn't start the storm. Check your signal.")); return; }
