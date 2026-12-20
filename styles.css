@@ -1,9 +1,9 @@
 /* Base reset (the demo got this from the artifact viewer) */
-html{-webkit-text-size-adjust:100%;background:var(--bar);min-height:100%}
-:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{-webkit-text-size-adjust:100%;background:var(--bg);box-sizing:border-box;height:100%}
+:root{padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
-/* iOS home-screen app: short pages (Salt, Clearing, My Logs) did not fill the screen and blurred the top. Make every page at least full height, like the long Home page. */
-body{box-sizing:border-box;min-height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+/* iOS 26+ home-screen app: no black-translucent status bar (it forces a blur); the opaque sticky header at top:0 gives the status bar its navy. Pages fill the screen with height:100%, not 100vh (100vh includes the status bar there and made short pages scroll). */
+body{box-sizing:border-box;min-height:100%}
 img{max-width:100%}
 [hidden]{display:none!important}
 /* Layout: one-column phone app, sticky top bar, bottom tab bar, big glove-friendly buttons */
@@ -27,9 +27,8 @@ img{max-width:100%}
   --ok:#5fd19a; --ok-bg:#163326; --bad-bg:#3a1717; --warn-bg:#3a2414; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.4;padding-bottom:84px}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bar)}
 .wrap{max-width:720px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);color:var(--bar-ink)}
+header.top{position:sticky;top:0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);color:var(--bar-ink)}
 .top-logo{border:0;padding:0;cursor:pointer;display:block;width:116px;margin-block:3px!important;aspect-ratio:950.4/219;margin:0;background:var(--bar-ink);-webkit-mask:url(icons/thm-corp.svg) left center/contain no-repeat;mask:url(icons/thm-corp.svg) left center/contain no-repeat;flex:none}
 header.top .wrap{position:relative}
 .logo-menu{position:absolute;top:calc(100% - 4px);left:12px;min-width:200px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:6px;display:flex;flex-direction:column;z-index:20}
