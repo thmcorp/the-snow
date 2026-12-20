@@ -188,7 +188,7 @@ function logDataTable(rows) {
 // Full-screen sheet preview: whole sheet fits the screen (pinch to zoom), tap a row to mark your place.
 function openSheetView(which) {
   const od = UI.ownerData; if (!od) return;
-  const title = { main: "Main salt log", fills: "Salt fill-ups", notes: "Shift notes", data: "Log data" }[which];
+  const title = { main: "Salt log", fills: "Salt fill-ups", notes: "Shift notes", data: "Log data" }[which];
   const empty = `<p class="muted" style="margin:8px">Nothing here yet.</p>`;
   const html = which === "main" ? tableHTML(od.entries)
     : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Filled with</th></tr></thead><tbody>${[...od.fills].reverse().map(x => `<tr><td class="t">${md(x.ts)} ${hm(x.ts)}</td><td><b>${esc(x.crew)}</b></td><td>${esc(fillWord(x))}</td></tr>`).join("")}</tbody></table></div>` : empty)
@@ -441,7 +441,7 @@ function viewClear() {
 }
 function viewLogs() {
   const od = UI.ownerData;
-  if (!od) { loadOwnerData().then(render); return `<section class="panel"><h2>Main salt log</h2><p class="muted">Loading…</p></section>`; }
+  if (!od) { loadOwnerData().then(render); return `<section class="panel"><h2>Company Logs</h2><p class="muted">Loading…</p></section>`; }
   const last = [...od.entries].sort((a, b) => b.ts.localeCompare(a.ts))[0];
   const active = DATA.active_runs || [];
   const rows = dataRows(od).reverse();
@@ -453,7 +453,7 @@ function viewLogs() {
     <button class="btn salt" id="dl-range" ${any ? "" : "disabled"}>Download Excel log (${od.entries.length} entries)</button>
     </section>
     <div class="logtiles">
-      ${logTile("main", "Main salt log", `${od.entries.length} salt entr${od.entries.length === 1 ? "y" : "ies"}`, "")}
+      ${logTile("main", "Salt log", `${od.entries.length} salt entr${od.entries.length === 1 ? "y" : "ies"}`, "")}
       ${logTile("fills", "Salt fill-ups", `${od.fills.length} fill-up${od.fills.length === 1 ? "" : "s"}`, "")}
       ${logTile("notes", "Shift notes", `${(od.notes || []).length} note${(od.notes || []).length === 1 ? "" : "s"}`, "")}
       ${logTile("data", "Log data", `${rows.length} entr${rows.length === 1 ? "y" : "ies"} · salt, clearing, notes`, "")}
