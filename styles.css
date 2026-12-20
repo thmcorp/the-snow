@@ -31,10 +31,15 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16p
 header.top{position:sticky;top:0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);color:var(--bar-ink)}
 .top-logo{border:0;padding:0;cursor:pointer;display:block;width:116px;margin-block:3px!important;aspect-ratio:950.4/219;margin:0;background:var(--bar-ink);-webkit-mask:url(icons/thm-corp.svg) left center/contain no-repeat;mask:url(icons/thm-corp.svg) left center/contain no-repeat;flex:none}
 header.top .wrap{position:relative}
-.logo-menu{position:absolute;top:calc(100% - 4px);left:12px;min-width:200px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:6px;display:flex;flex-direction:column;z-index:20}
-.logo-menu[hidden]{display:none}
-.logo-menu button{border:0;background:none;color:var(--ink);text-align:left;font:inherit;font-weight:700;font-size:18px;padding:14px 14px;border-radius:8px}
-.logo-menu button[aria-current=page]{color:var(--accent);background:var(--bg)}
+.page-menu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+.page-menu .signout{color:#c0392b}
+.who-bar{display:flex;align-items:center;gap:14px}
+.menu-btn{border:0;background:none;padding:10px 6px;display:flex;flex-direction:column;gap:5px;cursor:pointer}
+.menu-btn span{display:block;width:26px;height:3px;border-radius:2px;background:var(--bar-ink)}
+.page-menu{position:absolute;top:calc(100% - 4px);right:12px;min-width:200px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:6px;display:flex;flex-direction:column;z-index:20}
+.page-menu[hidden]{display:none}
+.page-menu button{border:0;background:none;color:var(--ink);text-align:left;font:inherit;font-weight:700;font-size:18px;padding:14px 14px;border-radius:8px}
+.page-menu button[aria-current=page]{color:var(--accent);background:var(--bg)}
 header.top .linkbtn{color:var(--bar-ink);text-decoration:underline}
 header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:10px}
 h1,h2,h3{font-family:var(--display);letter-spacing:.01em;margin:0;text-wrap:balance}

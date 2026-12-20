@@ -507,7 +507,7 @@ function render() {
   if (!AUTH || !DATA) { tabs.hidden = true; who.innerHTML = ""; app.innerHTML = viewHome(); return; }
   buildRoutes();
   tabs.hidden = false;
-  who.innerHTML = `<span class="small"><b>${esc(AUTH.name)}</b></span><button class="linkbtn" id="logout">Sign out</button>`;
+  who.innerHTML = `<span class="small"><b>${esc(AUTH.name)}</b></span><button class="menu-btn" id="menu-btn" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><span></span><span></span><span></span></button>`;
   const owner = AUTH.role === "owner"; if (!owner && (UI.tab === "logs" || UI.tab === "crew")) UI.tab = "home";
   document.getElementById("tab-logs").hidden = !owner; document.getElementById("tab-crew").hidden = !owner; document.getElementById("tab-mine").hidden = false;
   document.querySelector(".tabs .wrap").style.gridTemplateColumns = owner ? "repeat(6,1fr)" : "repeat(4,1fr)"; tabs.classList.toggle("six", owner);
@@ -838,8 +838,7 @@ async function geocodeMissing(btn) {
 }
 
 // ---------- events ----------
-document.getElementById("who-bar").addEventListener("click", ev => {
-  if (ev.target.id !== "logout") return;
+function signOutTap() {
   if (DATA && DATA.run) { UI.tab = "home"; LS.set("tab", "home"); UI.report = null; render(); toTop();
     modal(`<h2>Clock out first</h2><p class="muted" style="margin:0">You're still on the clock. Tap End before signing out.</p><button class="btn salt block" id="cancel">OK</button>`, () => {});
     const e = document.getElementById("finish"); if (e) { e.classList.add("pulse"); setTimeout(() => e.classList.remove("pulse"), 3200); } return; }
@@ -847,22 +846,27 @@ document.getElementById("who-bar").addEventListener("click", ev => {
     try { await rpc("logout", { session: AUTH.session }); } catch (e) {}
     signOutLocal();
   });
-});
-// Logo menu: tapping the THM logo opens the same pages as the bottom bar.
-function closeLogoMenu() { const m = document.getElementById("logo-menu"); m.hidden = true; document.getElementById("logo-menu-btn").setAttribute("aria-expanded", "false"); }
-document.getElementById("logo-menu-btn").addEventListener("click", ev => {
+}
+// THM logo goes to Home. The menu button (top right) opens the same pages as the bottom bar, then Sign out.
+function goTab(t) { const b = document.getElementById("tab-" + t); if (b && !document.querySelector(".tabs").hidden) b.click(); }
+document.getElementById("logo-home").addEventListener("click", () => { closeMenu(); goTab("home"); });
+function closeMenu() { const m = document.getElementById("page-menu"); m.hidden = true; const b = document.getElementById("menu-btn"); if (b) b.setAttribute("aria-expanded", "false"); }
+document.getElementById("who-bar").addEventListener("click", ev => {
+  const btn = ev.target.closest("#menu-btn"); if (!btn) return;
   ev.stopPropagation();
-  const m = document.getElementById("logo-menu"), btn = ev.currentTarget, tabs = document.querySelector(".tabs");
-  if (!m.hidden || tabs.hidden) { closeLogoMenu(); return; }
-  m.innerHTML = [...tabs.querySelectorAll("button[data-tab]")].filter(b => !b.hidden).map(b => `<button role="menuitem" data-go="${b.dataset.tab}"${b.dataset.tab === UI.tab ? ' aria-current="page"' : ""}>${esc(b.textContent)}</button>`).join("");
+  const m = document.getElementById("page-menu"), tabs = document.querySelector(".tabs");
+  if (!m.hidden) { closeMenu(); return; }
+  m.innerHTML = [...tabs.querySelectorAll("button[data-tab]")].filter(b => !b.hidden).map(b => `<button role="menuitem" data-go="${b.dataset.tab}"${b.dataset.tab === UI.tab ? ' aria-current="page"' : ""}>${esc(b.textContent)}</button>`).join("")
+    + `<hr><button role="menuitem" class="signout" data-act="logout">Sign out</button>`;
   m.hidden = false; btn.setAttribute("aria-expanded", "true");
 });
-document.getElementById("logo-menu").addEventListener("click", ev => {
-  const b = ev.target.closest("[data-go]"); if (!b) return;
-  closeLogoMenu(); document.getElementById("tab-" + b.dataset.go).click();
+document.getElementById("page-menu").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-go],[data-act]"); if (!b) return;
+  closeMenu();
+  if (b.dataset.act === "logout") signOutTap(); else goTab(b.dataset.go);
 });
-document.addEventListener("click", ev => { if (!ev.target.closest("#logo-menu")) closeLogoMenu(); });
-document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeLogoMenu(); });
+document.addEventListener("click", ev => { if (!ev.target.closest("#page-menu")) closeMenu(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeMenu(); });
 document.querySelector(".tabs").addEventListener("click", ev => { const b = ev.target.closest("[data-tab]"); if (!b) return; UI.tab = b.dataset.tab; LS.set("tab", UI.tab); if (UI.tab === "logs") UI.ownerData = UI.ownerData; render(); toTop(); if (UI.tab === "logs") loadOwnerData().then(render); if (UI.tab === "mine") { UI.mineErr = false; loadMine().then(render); } });
 const app = document.getElementById("app");
 app.addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.target.id === "login-name" || ev.target.id === "login-pin")) signIn(); });
