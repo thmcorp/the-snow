@@ -1,5 +1,5 @@
 /* Base reset (the demo got this from the artifact viewer) */
-html{-webkit-text-size-adjust:100%;background:var(--bg);box-sizing:border-box;height:100%;overscroll-behavior:none}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation;background:var(--bg);box-sizing:border-box;height:100%;overscroll-behavior:none}
 :root{padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
 /* iOS 26+ home-screen app: no black-translucent status bar (it forces a blur); the opaque sticky header at top:0 gives the status bar its navy. Pages fill the screen with height:100%, not 100vh (100vh includes the status bar there and made short pages scroll). */
@@ -300,3 +300,5 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .arrive.shift.compact .clock{font-size:34px}
 .arrive.shift.compact .cc-btn{flex:none;min-width:112px;min-height:72px;font-size:22px;border-radius:12px}
 .tiles .tile{min-height:96px}
+/* No accidental zoom: double-tap zoom off everywhere; pinch only inside an open site map (JS blocks it elsewhere) */
+.sheetview .sv-scroll{touch-action:pan-x pan-y}

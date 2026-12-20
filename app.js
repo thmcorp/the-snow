@@ -195,7 +195,7 @@ function openSheetView(which) {
     : which === "notes" ? ((od.notes || []).length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Note</th></tr></thead><tbody>${[...od.notes].reverse().map(n => `<tr><td class="t">${md(n.ts)} ${hm(n.ts)}</td><td><b>${esc(n.crew)}</b></td><td style="white-space:pre-wrap">${esc(n.note)}</td></tr>`).join("")}</tbody></table></div>` : empty)
     : (dataRows(od).length ? logDataTable(dataRows(od).reverse()) : empty);
   const v = document.createElement("div"); v.className = "mapview sheetview fit";
-  v.innerHTML = `<div class="mapbar"><div><b>${title}</b><div class="small">Tap a row to mark your place · pinch to zoom</div></div><div style="display:flex;gap:8px"><button class="btn ghost sm" id="sv-size">Actual size</button><button class="btn ghost sm" id="sv-close">Close</button></div></div><div class="mapscroll sv-scroll">${html}</div>`;
+  v.innerHTML = `<div class="mapbar"><div><b>${title}</b><div class="small">Tap a row to mark your place</div></div><div style="display:flex;gap:8px"><button class="btn ghost sm" id="sv-size">Actual size</button><button class="btn ghost sm" id="sv-close">Close</button></div></div><div class="mapscroll sv-scroll">${html}</div>`;
   document.body.appendChild(v);
   const sc = v.querySelector(".sv-scroll"), tbl = v.querySelector("table") || v.querySelector("p");
   const fit = () => { tbl.style.zoom = ""; if (!v.classList.contains("fit")) return; const w = tbl.scrollWidth + 2, avail = sc.clientWidth - 18; tbl.style.zoom = w > avail ? String(avail / w) : ""; };
@@ -870,6 +870,10 @@ function signOutTap() {
     signOutLocal();
   });
 }
+// No accidental zoom: block pinch-zoom everywhere except an open site map (iOS ignores user-scalable=no).
+const inSiteMap = t => !!(t && t.closest && t.closest(".mapview:not(.sheetview)"));
+["gesturestart", "gesturechange"].forEach(n => document.addEventListener(n, ev => { if (!inSiteMap(ev.target)) ev.preventDefault(); }, { passive: false }));
+document.addEventListener("touchmove", ev => { if (ev.touches.length > 1 && !inSiteMap(ev.target)) ev.preventDefault(); }, { passive: false });
 // THM logo goes to Home. The menu button (top right) opens the same pages as the bottom bar, then Sign out.
 function goTab(t) { const b = document.getElementById("tab-" + t); if (b && !document.querySelector(".tabs").hidden) b.click(); }
 document.getElementById("logo-home").addEventListener("click", () => { closeMenu(); goTab("home"); });
