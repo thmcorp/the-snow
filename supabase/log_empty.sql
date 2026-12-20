@@ -16,6 +16,8 @@ declare
 begin
   select * into s from settings where id = 1;
   if s is null or p_pin is null or not (crypt(p_pin, s.owner_pin) = s.owner_pin or crypt(p_pin, s.crew_pin) = s.crew_pin) then raise exception 'bad_pin'; end if;
+  -- Owner fixing a driver's entry keeps it under the driver's name.
+  if crypt(p_pin, s.owner_pin) = s.owner_pin and nullif(trim(d->>'crew'),'') is not null then v_name := trim(d->>'crew'); end if;
   if v_name = '' then raise exception 'name_required'; end if;
   if d->>'kind' not in ('empty_bulk','empty_bags','left_bulk','left_bags') then raise exception 'bad_kind'; end if;
   insert into fills(id, crew, kind, bags, yard, run_id, ts, note)

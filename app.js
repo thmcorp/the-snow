@@ -578,17 +578,18 @@ async function openShiftLog(name, id, mine, backTo) {
   const show = () => {
     const r = h.run, g = []; (h.entries || []).forEach(e => { let x = g.find(y => y.id === e.prop_id); if (!x) g.push(x = { id: e.prop_id, items: [] }); x.items.push(e); });
     const cg = []; (h.clears || []).filter(c => c.checked).forEach(c => { let x = cg.find(y => y.id === c.prop_id); if (!x) cg.push(x = { id: c.prop_id, items: [] }); x.items.push(c); });
-    const tag = mine ? "button" : "span";
-    const salt = g.length ? `<div class="sumlist">${g.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div>${twoCol(...["drives", "walks"].map(a => x.items.filter(e => (e.area === "drives") === (a === "drives")).map(e => `<${tag} class="entry"${mine ? ` data-myentry="${e.id}"` : ""}>${e.area === "drives" ? "Parking Lot(s)" : "Walks"} · ${hm(e.ts)} · ${amtWord(e.amt)}${e.note ? " · " + esc(e.note) : ""}</${tag}>`)), PROPS[x.id] && !PROPS[x.id].walks)}</div>`).join("")}</div>` : `<p class="muted" style="margin:0">No salting logged.</p>`;
+    const edit = mine || AUTH.role === "owner", tag = edit ? "button" : "span";
+    const salt = g.length ? `<div class="sumlist">${g.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div>${twoCol(...["drives", "walks"].map(a => x.items.filter(e => (e.area === "drives") === (a === "drives")).map(e => `<${tag} class="entry"${edit ? ` data-myentry="${e.id}"` : ""}>${e.area === "drives" ? "Parking Lot(s)" : "Walks"} · ${hm(e.ts)} · ${amtWord(e.amt)}${e.note ? " · " + esc(e.note) : ""}</${tag}>`)), PROPS[x.id] && !PROPS[x.id].walks)}</div>`).join("")}</div>` : `<p class="muted" style="margin:0">No salting logged.</p>`;
     const clr = cg.length ? `<h3 style="margin:6px 0 0">Clearing</h3><div class="sumlist">${cg.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.pass ? " passchip" : c.note ? " badchip" : ""}">${clearWord(c.part)} · ${hm(c.ts)} · ${c.pass ? "pass made" : c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : "";
-    const fl = (h.fills || []).length ? `<h3 style="margin:6px 0 0">Salt fill-ups</h3>${twoCol(...[f => /bulk/.test(f.kind), f => !/bulk/.test(f.kind)].map(k => h.fills.filter(k).map(f => `<${tag} class="entry${mine ? emptyCls(f) : ""}"${mine ? ` data-myfill="${f.id}"` : ""}>${esc((mine ? fillLabel : w => w)(fillWord(f).replace(/^(Sander|Bags)/, m => m + " · " + hm(f.ts))))}</${tag}>`)))}` : "";
+    const fl = (h.fills || []).length ? `<h3 style="margin:6px 0 0">Salt fill-ups</h3>${twoCol(...[f => /bulk/.test(f.kind), f => !/bulk/.test(f.kind)].map(k => h.fills.filter(k).map(f => `<${tag} class="entry${edit ? emptyCls(f) : ""}"${edit ? ` data-myfill="${f.id}"` : ""}>${esc((edit ? fillLabel : w => w)(fillWord(f).replace(/^(Sander|Bags)/, m => m + " · " + hm(f.ts))))}</${tag}>`)))}` : "";
     const nt = r.note ? `<h3 style="margin:6px 0 0">Shift notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.note)}</p>` : "";
     modal(`<h2>${mine ? "Shift log" : esc(name)}</h2><div class="muted small" style="margin-top:-8px"><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : "on now"} · ${dur((r.ended ? new Date(r.ended) : Date.now()) - new Date(r.started))} worked</div>
-      ${mine ? `<div class="muted small">Tap an entry or fill-up to fix it.</div>` : ""}
+      ${edit ? `<div class="muted small">Tap an entry or fill-up to fix it.</div>` : ""}${!mine && AUTH.role === "owner" ? `<button class="btn ghost" id="shift-edit">Edit clock in / out &amp; shift note</button>` : ""}
       <h3 style="margin:6px 0 0">Salt log</h3>${g.length ? `<div class="muted small">${g.length} propert${g.length === 1 ? "y" : "ies"} salted</div>` : ""}${salt}${clr}${fl}${nt}${back}`, onB);
   };
   const onB = t => {
     if (t.id === "shift-back") { if (backTo) backTo(); else openCrewHistory(name); return; }
+    if (t.id === "shift-edit") { openShiftTimes(h, show); return; }
     const en = t.closest("[data-myentry]");
     if (en) { const e = h.entries.find(x => x.id === en.dataset.myentry); if (e) openEdit(e, (act, d) => { if (act === "delete") h.entries = h.entries.filter(x => x.id !== e.id); else Object.assign(e, d); show(); }, show); return; }
     const fi = t.closest("[data-myfill]");
@@ -599,6 +600,26 @@ async function openShiftLog(name, id, mine, backTo) {
   try { h = await rpc("shift", { id }, mine ? "my_logs" : "crew_history"); } catch (e) { h = null; }
   if (!h || !h.run) { modal(`<h2>${mine ? "Shift log" : esc(name)}</h2><p class="err">Couldn't load this shift. Check your signal.</p>${back}`, onB); return; }
   show();
+}
+// Owner: fix a driver's clock-in / clock-out time or shift note.
+function openShiftTimes(h, back) {
+  const r = h.run, loc = t => { const d = new Date(t); return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  modal(`<h2>Edit shift</h2><div class="muted small" style="margin-top:-8px">${esc(r.crew)}</div>
+    <label class="f" for="st-in">Clocked in<input type="datetime-local" id="st-in" value="${loc(r.started)}"></label>
+    ${r.ended ? `<label class="f" for="st-out">Clocked out<input type="datetime-local" id="st-out" value="${loc(r.ended)}"></label>` : `<div class="muted small">Still on the clock. Use "Clock out &amp; sign out" on their Crew page to end it.</div>`}
+    <label class="f" for="st-note">Shift note<textarea id="st-note" rows="3">${esc(r.note || "")}</textarea></label>
+    <button class="btn yes block" id="st-save">Save changes</button><button class="btn ghost block" id="st-cancel">Cancel</button>`, async (t, close) => {
+      if (t.id === "st-cancel") { back(); return; }
+      if (t.id !== "st-save") return;
+      const vin = document.getElementById("st-in").value, out = document.getElementById("st-out"), vout = out ? out.value : "";
+      if (!vin || (out && !vout)) { toast("Pick a date and time"); return; }
+      const started = new Date(vin).toISOString(), ended = out ? new Date(vout).toISOString() : null;
+      if (ended && ended <= started) { toast("Clock out has to be after clock in"); return; }
+      const d = { id: r.id, started, note: document.getElementById("st-note").value.trim() }; if (ended) d.ended = ended;
+      t.disabled = true; t.textContent = "Saving…";
+      try { await rpc("edit_shift", d, "crew_history"); Object.assign(r, { started, note: d.note }, ended ? { ended } : {}); toast("Shift updated"); back(); }
+      catch (e) { t.disabled = false; t.textContent = "Save changes"; toast("Couldn't save. Check your signal and try again."); }
+    });
 }
 function kickCrew(name) {
   confirmBox(`Clock out & sign out ${name}?`, `Ends their shift now and signs them out of the app on their phone. Use this if they forgot to clock out.`, "Clock out & sign out", async () => {
@@ -796,7 +817,7 @@ function openEmptyEdit(f, onDone, onCancel) {
       if (t.id === "ee-del") { sureRemove("this entry", () => { send("fill_delete", { id: f.id }); toast("Entry removed"); if (onDone) onDone("delete"); }, () => openEmptyEdit(f, onDone, onCancel)); return; }
       if (t.id === "ee-save") {
         const b = document.getElementById("ee-bags"), n = document.getElementById("ee-note");
-        const d = { id: f.id, kind: f.kind, yard: left ? null : yard, bags: b ? +b.value : null, note: b ? `${b.value} bags` : n.value.trim(), run_id: f.run_id || null, ts: f.ts };
+        const d = { id: f.id, crew: f.crew, kind: f.kind, yard: left ? null : yard, bags: b ? +b.value : null, note: b ? `${b.value} bags` : n.value.trim(), run_id: f.run_id || null, ts: f.ts };
         if ((sander || left) && !d.note) { toast(left ? "Write about how many bags are on the truck" : "Write about how much was emptied"); return; }
         delete f._b; delete f._n; close(); send("fill_delete", { id: f.id }); send("empty", d); toast("Entry updated"); if (onDone) onDone("edit", d); }
     });

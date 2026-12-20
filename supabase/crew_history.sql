@@ -11,6 +11,15 @@ declare
 begin
   select * into s from settings where id = 1;
   if s is null or p_pin is null or crypt(p_pin, s.owner_pin) <> s.owner_pin then raise exception 'owner_only'; end if;
+  if p_action = 'edit_shift' then
+    -- Owner fixes a shift's clock-in / clock-out time or its shift note.
+    update runs set started = coalesce((p_data->>'started')::timestamptz, started),
+                    ended = case when p_data ? 'ended' then nullif(p_data->>'ended','')::timestamptz else ended end,
+                    note = case when p_data ? 'note' then left(coalesce(p_data->>'note',''), 2000) else note end
+      where id = (p_data->>'id')::uuid;
+    if exists (select 1 from runs where id = (p_data->>'id')::uuid and ended is not null and ended < started) then raise exception 'end_before_start'; end if;
+    return '{}'::jsonb;
+  end if;
   if p_action = 'shift' then
     return (select jsonb_build_object(
       'run', to_jsonb(r),
