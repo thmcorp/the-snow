@@ -97,7 +97,7 @@ details.storm .tbl-wrap{margin-top:10px}
 .arrive.fillcard{border-color:var(--accent)}
 .home{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding-block:40px 20px}
 .thm-logo{width:min(300px,82%);aspect-ratio:957/312;background:var(--ink);-webkit-mask:url(icons/thm-logo.svg) center/contain no-repeat;mask:url(icons/thm-logo.svg) center/contain no-repeat;margin-bottom:10px}
-.snow-tag{width:132px;aspect-ratio:117.35/22;background:var(--ink);-webkit-mask:url(icons/snow-word.svg) center/contain no-repeat;mask:url(icons/snow-word.svg) center/contain no-repeat;margin-top:4px}
+.snow-tag{width:110px;aspect-ratio:90.35/22;background:var(--ink);-webkit-mask:url(icons/snow-word.svg?v=2) center/contain no-repeat;mask:url(icons/snow-word.svg?v=2) center/contain no-repeat;margin-top:4px}
 .brand{font-family:var(--display);font-size:56px;font-weight:700;letter-spacing:.02em;line-height:1;color:var(--accent)}
 .who-bar{display:flex;align-items:center;gap:10px}
 .linkbtn{border:0;background:none;color:var(--accent);font-weight:700;font-size:14px;padding:6px}
