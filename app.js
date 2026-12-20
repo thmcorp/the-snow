@@ -491,6 +491,7 @@ function viewCrew() {
 function viewHome() {
   const cfgMissing = !CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY;
   return `<section class="home">
+    <div class="thm-logo" role="img" aria-label="THM Corp: Sitework, Excavation, Utilities"></div>
     <div class="brand">THM Snow</div>
     <div class="muted">Salt &amp; Clearing Log</div>
     <section class="panel" style="width:100%;text-align:left">

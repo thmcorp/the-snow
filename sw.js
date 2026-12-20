@@ -1,7 +1,7 @@
 // THM Snow service worker: keeps the app opening with no signal.
 // Network first for the app files, cached copy when offline. Database calls are never cached.
-const CACHE = "thm-snow-v91";
-const SHELL = ["./", "index.html", "app.js", "styles.css", "config.js", "manifest.webmanifest", "icons/icon-192.png",
+const CACHE = "thm-snow-v92";
+const SHELL = ["./", "index.html", "app.js", "styles.css", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/thm-logo.svg",
   "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting()));
