@@ -526,7 +526,7 @@ function viewHome() {
 function render() {
   const app = document.getElementById("app");
   const tabs = document.querySelector(".tabs"), who = document.getElementById("who-bar");
-  document.body.classList.toggle("signin", !AUTH || !DATA);
+  document.body.classList.toggle("signin", !AUTH || !DATA); document.documentElement.classList.toggle("signin", !AUTH || !DATA);
   if (!AUTH || !DATA) { tabs.hidden = true; who.innerHTML = ""; app.innerHTML = viewHome(); return; }
   buildRoutes();
   tabs.hidden = false;

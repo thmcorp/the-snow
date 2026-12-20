@@ -302,6 +302,7 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 /* No accidental zoom: double-tap zoom off everywhere; pinch only inside an open site map (JS blocks it elsewhere) */
 .sheetview .sv-scroll{touch-action:pan-x pan-y}
 /* Sign-in screen: navy background so the big THM logo is white like the top-left one */
-body.signin{background:var(--bar)}
+html.signin,body.signin{background:var(--bar)}
+body.signin header.top{background:#0b1724;border-bottom:1px solid rgba(255,255,255,.14);box-shadow:0 2px 10px rgba(0,0,0,.35)}
 body.signin .thm-logo{background:#fff}
 body.signin .tagline{color:#fff}
