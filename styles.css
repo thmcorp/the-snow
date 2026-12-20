@@ -28,7 +28,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16p
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bar)}
 .wrap{max-width:720px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);color:var(--bar-ink)}
-.top-snow{display:block;width:78px;aspect-ratio:90.35/22;background:var(--bar-ink);-webkit-mask:url(icons/snow-word.svg?v=2) center/contain no-repeat;mask:url(icons/snow-word.svg?v=2) center/contain no-repeat}
+.top-snow{font-family:"Saira Semi Condensed",var(--display);font-weight:700;font-size:15px;letter-spacing:.35em;text-transform:uppercase;color:var(--bar-ink);margin-right:-.35em}
 .top-logo{width:116px;margin-block:3px!important;aspect-ratio:950.4/219;margin:0;background:var(--bar-ink);-webkit-mask:url(icons/thm-corp.svg) left center/contain no-repeat;mask:url(icons/thm-corp.svg) left center/contain no-repeat;flex:none}
 header.top .linkbtn{color:var(--bar-ink);text-decoration:underline}
 header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:10px}
