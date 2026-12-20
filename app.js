@@ -504,7 +504,7 @@ function viewHome() {
 function render() {
   const app = document.getElementById("app");
   const tabs = document.querySelector(".tabs"), who = document.getElementById("who-bar");
-  if (!AUTH || !DATA) { tabs.hidden = true; who.innerHTML = `<span class="top-snow">Snow</span>`; app.innerHTML = viewHome(); return; }
+  if (!AUTH || !DATA) { tabs.hidden = true; who.innerHTML = ""; app.innerHTML = viewHome(); return; }
   buildRoutes();
   tabs.hidden = false;
   who.innerHTML = `<span class="small"><b>${esc(AUTH.name)}</b></span><button class="linkbtn" id="logout">Sign out</button>`;
