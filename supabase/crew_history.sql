@@ -20,6 +20,13 @@ begin
     if exists (select 1 from runs where id = (p_data->>'id')::uuid and ended is not null and ended < started) then raise exception 'end_before_start'; end if;
     return '{}'::jsonb;
   end if;
+  if p_action = 'delete_shift' then
+    -- Owner removes an accidental shift and the salt entries and fill-ups logged on it.
+    delete from salt_entries where run_id = (p_data->>'id')::uuid;
+    delete from fills where run_id = (p_data->>'id')::uuid;
+    delete from runs where id = (p_data->>'id')::uuid;
+    return '{}'::jsonb;
+  end if;
   if p_action = 'shift' then
     return (select jsonb_build_object(
       'run', to_jsonb(r),

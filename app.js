@@ -585,11 +585,21 @@ async function openShiftLog(name, id, mine, backTo) {
     const nt = r.note ? `<h3 style="margin:6px 0 0">Shift notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.note)}</p>` : "";
     modal(`<h2>${mine ? "Shift log" : esc(name)}</h2><div class="muted small" style="margin-top:-8px"><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : "on now"} · ${dur((r.ended ? new Date(r.ended) : Date.now()) - new Date(r.started))} worked</div>
       ${edit ? `<div class="muted small">Tap an entry or fill-up to fix it.</div>` : ""}${!mine && AUTH.role === "owner" ? `<button class="btn ghost" id="shift-edit">Edit clock in / out &amp; shift note</button>` : ""}
-      <h3 style="margin:6px 0 0">Salt log</h3>${g.length ? `<div class="muted small">${g.length} propert${g.length === 1 ? "y" : "ies"} salted</div>` : ""}${salt}${clr}${fl}${nt}${back}`, onB);
+      <h3 style="margin:6px 0 0">Salt log</h3>${g.length ? `<div class="muted small">${g.length} propert${g.length === 1 ? "y" : "ies"} salted</div>` : ""}${salt}${clr}${fl}${nt}${!mine && AUTH.role === "owner" ? `<button class="btn bad block" id="shift-del">Remove this whole shift</button>` : ""}${back}`, onB);
   };
   const onB = t => {
     if (t.id === "shift-back") { if (backTo) backTo(); else openCrewHistory(name); return; }
     if (t.id === "shift-edit") { openShiftTimes(h, show); return; }
+    if (t.id === "shift-del") {
+      const n = (h.entries || []).length, f = (h.fills || []).filter(x => x.run_id === h.run.id).length;
+      modal(`<h2>Remove this shift?</h2><p class="muted" style="margin:0">Removes ${esc(name)}'s shift on ${md(h.run.started)} (in ${hm(h.run.started)})${n || f ? `, plus ${[n ? `${n} salt entr${n === 1 ? "y" : "ies"}` : "", f ? `${f} fill-up${f === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ")} logged on it` : ""}. It can't be undone.</p>
+        <button class="btn bad block" id="sd-yes">Yes, remove shift</button><button class="btn ghost block" id="sd-no">No, go back</button>`, async (x, close) => {
+          if (x.id === "sd-no") { show(); return; }
+          if (x.id !== "sd-yes") return;
+          x.disabled = true; x.textContent = "Removing…";
+          try { await rpc("delete_shift", { id: h.run.id }, "crew_history"); toast("Shift removed"); UI.ownerData = null; openCrewHistory(name); }
+          catch (e) { x.disabled = false; x.textContent = "Yes, remove shift"; toast("Couldn't remove. Check your signal and try again."); } });
+      return; }
     const en = t.closest("[data-myentry]");
     if (en) { const e = h.entries.find(x => x.id === en.dataset.myentry); if (e) openEdit(e, (act, d) => { if (act === "delete") h.entries = h.entries.filter(x => x.id !== e.id); else Object.assign(e, d); show(); }, show); return; }
     const fi = t.closest("[data-myfill]");
