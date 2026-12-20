@@ -1,5 +1,5 @@
 /* Base reset (the demo got this from the artifact viewer) */
-html{-webkit-text-size-adjust:100%;background:var(--bg);min-height:100%}
+html{-webkit-text-size-adjust:100%;background:var(--bar);min-height:100%}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
 /* iOS home-screen app: short pages (Salt, Clearing, My Logs) did not fill the screen and blurred the top. Make every page at least full height, like the long Home page. */
