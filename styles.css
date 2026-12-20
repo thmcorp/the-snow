@@ -1,9 +1,9 @@
 /* Base reset (the demo got this from the artifact viewer) */
-html{-webkit-text-size-adjust:100%;background:var(--bg);box-sizing:border-box;height:100%}
+html{-webkit-text-size-adjust:100%;background:var(--bg);box-sizing:border-box;height:100%;overscroll-behavior:none}
 :root{padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
 /* iOS 26+ home-screen app: no black-translucent status bar (it forces a blur); the opaque sticky header at top:0 gives the status bar its navy. Pages fill the screen with height:100%, not 100vh (100vh includes the status bar there and made short pages scroll). */
-body{box-sizing:border-box;min-height:100%}
+body{box-sizing:border-box;min-height:100%;overscroll-behavior:none}
 img{max-width:100%}
 [hidden]{display:none!important}
 /* Layout: one-column phone app, sticky top bar, bottom tab bar, big glove-friendly buttons */
