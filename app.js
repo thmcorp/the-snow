@@ -368,13 +368,13 @@ function viewStart() {
   const run = DATA.run, owner = AUTH.role === "owner";
   const mine = DATA.entries || [], stops = new Set(mine.map(a => a.prop_id)).size;
   const shift = run
-    ? `<section class="arrive shift"><div class="gps"><span class="dot"></span>On the clock</div>
+    ? `<section class="arrive shift compact"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot"></span>On the clock</div>
         <div class="clock elapsed" data-since="${esc(run.started)}">${dur(Date.now() - new Date(run.started))}</div>
-        <div class="muted small">Clocked in ${fmtWhen(run.started)}</div>
-        <button class="btn bad block huge" id="finish">End</button></section>`
-    : `<section class="arrive waiting shift"><div class="gps"><span class="dot off"></span>Off the clock</div>
-        <div class="muted small">Tap Start when you get in the truck. Tap End when you're done.</div>
-        <button class="btn yes block huge" id="start-run">Start</button></section>`;
+        <div class="muted small">Clocked in ${fmtWhen(run.started)}</div></div>
+        <button class="btn bad cc-btn" id="finish">End</button></section>`
+    : `<section class="arrive waiting shift compact"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot off"></span>Off the clock</div>
+        <div class="muted small">Tap Start when you get in the truck.</div></div>
+        <button class="btn yes cc-btn" id="start-run">Start</button></section>`;
   let storm = `<div class="muted small">No storm right now</div>`;
   if (DATA.storm) {
     const cm = {}; (DATA.clears || []).forEach(c => { (cm[c.prop_id] = cm[c.prop_id] || {})[c.part] = c; });
@@ -387,7 +387,7 @@ function viewStart() {
   const out = owner && (DATA.active_runs || []).length ? `<section class="panel"><h2>On the clock now</h2><div class="small">${DATA.active_runs.map(r => `<b>${esc(r.crew)}</b> · ${dur(Date.now() - new Date(r.started))} since ${hm(r.started)} · ${r.stops} stop${r.stops === 1 ? "" : "s"}`).join("<br>")}</div></section>` : "";
   const dp = UI.dirProp && PROPS[UI.dirProp];
   const dir = `<section class="panel"><h2>Directions</h2><label class="f bigpick" for="dir-prop">Pick a property<select id="dir-prop"><option value="">Select a property…</option>${ROUTES.map(r => `<optgroup label="${esc(r.name)}">${r.props.map(p => `<option value="${p.id}" ${p.id === UI.dirProp ? "selected" : ""}>${esc(p.addr)}</option>`).join("")}</optgroup>`).join("")}</select></label>${dp ? (hasMap(dp.id) ? `<div class="gogrid stack">${mapsBtns(dp)}<button class="btn walk huge" data-sitemap="${dp.id}">Site Map</button></div>` : `<div class="gogrid">${mapsBtns(dp)}</div>`) + (owner ? `<div class="row"><button class="btn ghost" data-mapup="${dp.id}">${hasMap(dp.id) ? "Replace site map" : "Upload site map"}</button>${hasMap(dp.id) ? `<button class="btn ghost" data-maprm="${dp.id}">Remove</button>` : ""}</div>` : "") : ""}</section>`;
-  return `<section class="panel"><h2 style="margin:0">Hi, ${esc(AUTH.name)}</h2></section>${shift}${tiles}${dir}${out}`;
+  return `${shift}${tiles}${dir}${out}`;
 }
 setInterval(() => document.querySelectorAll(".elapsed").forEach(e => { e.textContent = dur(Date.now() - new Date(e.dataset.since)); }), 20000);
 function viewReport(r) {

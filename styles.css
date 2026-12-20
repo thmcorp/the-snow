@@ -292,3 +292,11 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .entry.emptychip{background:var(--salt);color:var(--salt-ink)}
 
 .entry.fillchip{background:var(--ok);color:#fff}
+
+/* Home: compact clock card so Directions and Site Map stay in view (12-20) */
+.arrive.shift.compact{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px}
+.arrive.shift.compact .cc-text{display:flex;flex-direction:column;gap:4px;min-width:0}
+.arrive.shift.compact .hi{font-family:var(--display);font-size:22px;font-weight:700;line-height:1.1}
+.arrive.shift.compact .clock{font-size:34px}
+.arrive.shift.compact .cc-btn{flex:none;min-width:112px;min-height:72px;font-size:22px;border-radius:12px}
+.tiles .tile{min-height:96px}
