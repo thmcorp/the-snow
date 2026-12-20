@@ -453,7 +453,7 @@ function viewLogs() {
     <button class="btn salt" id="dl-range" ${any ? "" : "disabled"}>Download Excel log (${od.entries.length} entries)</button>
     </section>
     <div class="logtiles">
-      ${logTile("main", "Main salt log", `${od.entries.length} salt entr${od.entries.length === 1 ? "y" : "ies"}`, "salt")}
+      ${logTile("main", "Main salt log", `${od.entries.length} salt entr${od.entries.length === 1 ? "y" : "ies"}`, "")}
       ${logTile("fills", "Salt fill-ups", `${od.fills.length} fill-up${od.fills.length === 1 ? "" : "s"}`, "")}
       ${logTile("notes", "Shift notes", `${(od.notes || []).length} note${(od.notes || []).length === 1 ? "" : "s"}`, "")}
       ${logTile("data", "Log data", `${rows.length} entr${rows.length === 1 ? "y" : "ies"} · salt, clearing, notes`, "")}

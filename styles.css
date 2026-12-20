@@ -211,7 +211,6 @@ a.btn{text-decoration:none;display:flex;align-items:center;justify-content:cente
 .mapscroll{flex:1;overflow:auto;touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch}
 .logtiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .logtile{text-align:left;align-items:flex-start;gap:4px}
-.logtile.salt{border-color:var(--salt)}
 .sheetview .sv-scroll{padding:8px;background:var(--bg)}
 .sheetview .tbl-wrap{overflow:visible;display:inline-block;min-width:100%}
 .sheetview.fit .tbl-wrap{display:block}
