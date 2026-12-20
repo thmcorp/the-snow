@@ -848,6 +848,21 @@ document.getElementById("who-bar").addEventListener("click", ev => {
     signOutLocal();
   });
 });
+// Logo menu: tapping the THM logo opens the same pages as the bottom bar.
+function closeLogoMenu() { const m = document.getElementById("logo-menu"); m.hidden = true; document.getElementById("logo-menu-btn").setAttribute("aria-expanded", "false"); }
+document.getElementById("logo-menu-btn").addEventListener("click", ev => {
+  ev.stopPropagation();
+  const m = document.getElementById("logo-menu"), btn = ev.currentTarget, tabs = document.querySelector(".tabs");
+  if (!m.hidden || tabs.hidden) { closeLogoMenu(); return; }
+  m.innerHTML = [...tabs.querySelectorAll("button[data-tab]")].filter(b => !b.hidden).map(b => `<button role="menuitem" data-go="${b.dataset.tab}"${b.dataset.tab === UI.tab ? ' aria-current="page"' : ""}>${esc(b.textContent)}</button>`).join("");
+  m.hidden = false; btn.setAttribute("aria-expanded", "true");
+});
+document.getElementById("logo-menu").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-go]"); if (!b) return;
+  closeLogoMenu(); document.getElementById("tab-" + b.dataset.go).click();
+});
+document.addEventListener("click", ev => { if (!ev.target.closest("#logo-menu")) closeLogoMenu(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeLogoMenu(); });
 document.querySelector(".tabs").addEventListener("click", ev => { const b = ev.target.closest("[data-tab]"); if (!b) return; UI.tab = b.dataset.tab; LS.set("tab", UI.tab); if (UI.tab === "logs") UI.ownerData = UI.ownerData; render(); toTop(); if (UI.tab === "logs") loadOwnerData().then(render); if (UI.tab === "mine") { UI.mineErr = false; loadMine().then(render); } });
 const app = document.getElementById("app");
 app.addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.target.id === "login-name" || ev.target.id === "login-pin")) signIn(); });
