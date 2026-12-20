@@ -188,12 +188,16 @@ function logDataTable(rows) {
 // Full-screen sheet preview: whole sheet fits the screen (pinch to zoom), tap a row to mark your place.
 function openSheetView(which) {
   const od = UI.ownerData; if (!od) return;
-  const title = which === "main" ? "Main salt log" : "Log data";
-  const html = which === "main" ? tableHTML(od.entries) : logDataTable(dataRows(od).reverse());
+  const title = { main: "Main salt log", fills: "Salt fill-ups", notes: "Shift notes", data: "Log data" }[which];
+  const empty = `<p class="muted" style="margin:8px">Nothing here yet.</p>`;
+  const html = which === "main" ? tableHTML(od.entries)
+    : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Filled with</th></tr></thead><tbody>${[...od.fills].reverse().map(x => `<tr><td class="t">${md(x.ts)} ${hm(x.ts)}</td><td><b>${esc(x.crew)}</b></td><td>${esc(fillWord(x))}</td></tr>`).join("")}</tbody></table></div>` : empty)
+    : which === "notes" ? ((od.notes || []).length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Note</th></tr></thead><tbody>${[...od.notes].reverse().map(n => `<tr><td class="t">${md(n.ts)} ${hm(n.ts)}</td><td><b>${esc(n.crew)}</b></td><td style="white-space:pre-wrap">${esc(n.note)}</td></tr>`).join("")}</tbody></table></div>` : empty)
+    : (dataRows(od).length ? logDataTable(dataRows(od).reverse()) : empty);
   const v = document.createElement("div"); v.className = "mapview sheetview fit";
   v.innerHTML = `<div class="mapbar"><div><b>${title}</b><div class="small">Tap a row to mark your place · pinch to zoom</div></div><div style="display:flex;gap:8px"><button class="btn ghost sm" id="sv-size">Actual size</button><button class="btn ghost sm" id="sv-close">Close</button></div></div><div class="mapscroll sv-scroll">${html}</div>`;
   document.body.appendChild(v);
-  const sc = v.querySelector(".sv-scroll"), tbl = v.querySelector("table");
+  const sc = v.querySelector(".sv-scroll"), tbl = v.querySelector("table") || v.querySelector("p");
   const fit = () => { tbl.style.zoom = ""; if (!v.classList.contains("fit")) return; const w = tbl.scrollWidth + 2, avail = sc.clientWidth - 18; tbl.style.zoom = w > avail ? String(avail / w) : ""; };
   fit(); window.addEventListener("resize", fit);
   v.querySelector("#sv-close").onclick = () => { window.removeEventListener("resize", fit); v.remove(); };
@@ -442,21 +446,20 @@ function viewLogs() {
   const active = DATA.active_runs || [];
   const rows = dataRows(od).reverse();
   const any = od.entries.length || od.fills.length || od.clear_log.length;
-  return `<section class="panel"><div class="runbar"><div><h2>Main salt log</h2><div class="gps" style="margin-top:4px"><span class="dot"></span>Live${last ? ` · last entry ${fmtWhen(last.ts)} by ${esc(last.crew)}` : ""}</div></div></div>
+  return `<section class="panel"><div class="runbar"><div><h2>Logs</h2><div class="gps" style="margin-top:4px"><span class="dot"></span>Live${last ? ` · last entry ${fmtWhen(last.ts)} by ${esc(last.crew)}` : ""}</div></div></div>
     ${active.length ? `<div class="small">${active.map(r => `<b>${esc(r.crew)}</b> is on the clock · since ${hm(r.started)} · ${r.stops} stop${r.stops === 1 ? "" : "s"} so far`).join("<br>")}</div>` : `<div class="muted small">Nobody is on the clock right now.</div>`}
     <div class="muted small">New entries show up here within a few seconds of a driver tapping Salted. Entries from the last 15 minutes are highlighted.</div>
     <div class="daterow"><label class="f" for="from">From<input type="date" id="from" value="${UI.from}"></label><label class="f" for="to">To<input type="date" id="to" value="${UI.to}"></label></div>
     <button class="btn salt" id="dl-range" ${any ? "" : "disabled"}>Download Excel log (${od.entries.length} entries)</button>
-    <button class="btn ghost" data-sheetview="main">View whole sheet</button></section>
-    ${tableHTML(od.entries)}
-    <section class="panel"><h2>Salt fill-ups</h2><div class="muted small">When drivers loaded their trucks, newest first.</div>
-    ${od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Filled with</th></tr></thead><tbody>${[...od.fills].reverse().map(x => `<tr><td class="t">${md(x.ts)} ${hm(x.ts)}</td><td><b>${esc(x.crew)}</b></td><td>${esc(fillWord(x))}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted" style="margin:0">No fill-ups logged yet.</p>`}</section>
-    <section class="panel"><h2>Shift notes</h2><div class="muted small">Notes drivers left when clocking out, newest first.</div>
-    ${(od.notes || []).length ? `<div class="shiftlist">${[...od.notes].reverse().map(n => `<div class="shiftrow"><div><b>${esc(n.crew)}</b> · ${md(n.ts)} ${hm(n.ts)}</div><div style="white-space:pre-wrap">${esc(n.note)}</div></div>`).join("")}</div>` : `<p class="muted" style="margin:0">No shift notes yet.</p>`}</section>
-    <section class="panel"><h2>Log data</h2><div class="muted small">Every salt entry and clearing check-off with who did it, newest first.</div>
-    ${rows.length ? `<button class="btn ghost" data-sheetview="data">View whole sheet</button>${logDataTable(rows.slice(0, UI.allFeed ? 99999 : 15))}
-      ${rows.length > 15 && !UI.allFeed ? `<button class="btn ghost" id="all-feed">Show all ${rows.length} entries</button>` : ""}` : `<p class="muted" style="margin:0">Nothing logged yet.</p>`}</section>`;
+    </section>
+    <div class="logtiles">
+      ${logTile("main", "Main salt log", `${od.entries.length} salt entr${od.entries.length === 1 ? "y" : "ies"}`, "salt")}
+      ${logTile("fills", "Salt fill-ups", `${od.fills.length} fill-up${od.fills.length === 1 ? "" : "s"}`, "")}
+      ${logTile("notes", "Shift notes", `${(od.notes || []).length} note${(od.notes || []).length === 1 ? "" : "s"}`, "")}
+      ${logTile("data", "Log data", `${rows.length} entr${rows.length === 1 ? "y" : "ies"} · salt, clearing, notes`, "")}
+    </div>`;
 }
+const logTile = (k, h, sub, cls) => `<button class="tile logtile ${cls}" data-sheetview="${k}"><span class="tile-h">${h}</span><span class="muted" style="font-size:15px;font-weight:600">${sub}</span><span class="small" style="color:var(--accent);font-weight:700">View whole sheet ›</span></button>`;
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 function weekRange() { const d = new Date(); d.setHours(0, 0, 0, 0); const mon = new Date(d); mon.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const sun = new Date(mon); sun.setDate(mon.getDate() + 6); return [ymd(mon), ymd(sun)]; }
 async function loadMine() {
