@@ -509,8 +509,9 @@ function render() {
   tabs.hidden = false;
   who.innerHTML = `<span class="small"><b>${esc(AUTH.name)}</b></span><button class="menu-btn" id="menu-btn" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><span></span><span></span><span></span></button>`;
   const owner = AUTH.role === "owner"; if (!owner && (UI.tab === "logs" || UI.tab === "crew")) UI.tab = "home";
-  document.getElementById("tab-logs").hidden = !owner; document.getElementById("tab-crew").hidden = !owner; document.getElementById("tab-mine").hidden = false;
-  document.querySelector(".tabs .wrap").style.gridTemplateColumns = owner ? "repeat(6,1fr)" : "repeat(4,1fr)"; tabs.classList.toggle("six", owner);
+  // Logs and Crew (owner only) live in the top-right menu, so everyone's bottom bar is the same four tabs.
+  document.getElementById("tab-logs").hidden = true; document.getElementById("tab-crew").hidden = true; document.getElementById("tab-mine").hidden = false;
+  document.querySelector(".tabs .wrap").style.gridTemplateColumns = "repeat(4,1fr)"; tabs.classList.remove("six");
   app.innerHTML = UI.tab === "home" ? viewStart() : UI.tab === "clear" ? viewClear() : UI.tab === "logs" ? viewLogs() : UI.tab === "crew" ? viewCrew() : UI.tab === "mine" ? viewMine() : viewRun();
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === UI.tab));
   setOnline(UI.online);
@@ -856,7 +857,7 @@ document.getElementById("who-bar").addEventListener("click", ev => {
   ev.stopPropagation();
   const m = document.getElementById("page-menu"), tabs = document.querySelector(".tabs");
   if (!m.hidden) { closeMenu(); return; }
-  m.innerHTML = [...tabs.querySelectorAll("button[data-tab]")].filter(b => !b.hidden).map(b => `<button role="menuitem" data-go="${b.dataset.tab}"${b.dataset.tab === UI.tab ? ' aria-current="page"' : ""}>${esc(b.textContent)}</button>`).join("")
+  m.innerHTML = [...tabs.querySelectorAll("button[data-tab]")].filter(b => !b.hidden || (AUTH && AUTH.role === "owner" && (b.dataset.tab === "logs" || b.dataset.tab === "crew"))).map(b => `<button role="menuitem" data-go="${b.dataset.tab}"${b.dataset.tab === UI.tab ? ' aria-current="page"' : ""}>${esc(b.textContent)}</button>`).join("")
     + `<hr><button role="menuitem" class="signout" data-act="logout">Sign out</button>`;
   m.hidden = false; btn.setAttribute("aria-expanded", "true");
 });
