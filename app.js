@@ -285,7 +285,8 @@ function fillCard() {
     ${mine.length ? `<div class="muted small" style="font-weight:600">Fill-ups this shift (tap to fix)</div>${twoCol(...[x => /bulk/.test(x.kind), x => !/bulk/.test(x.kind)].map(f => mine.filter(f).map(x => `<button class="entry${emptyCls(x)}" data-fillfix="${x.id}">${esc(fillLabel(fillWord(x).replace(/^(Sander|Bags)/, m => m + " · " + hm(x.ts))))}</button>`)))}` : ""}
   </section>`;
 }
-const mapsQ = p => p.lat != null ? `${p.lat},${p.lng}` : p.addr.replace(/Smtihfield/i, "Smithfield").replace(/\bGW\b/, "George Washington Hwy");
+// Directions always use the typed street address (never the saved GPS pin), per Tyler 12-26.
+const mapsQ = p => p.addr.replace(/Smtihfield/i, "Smithfield").replace(/\bGW\b/, "George Washington Hwy");
 const mapsBtns = p => { const q = encodeURIComponent(mapsQ(p)), a = encodeURIComponent(p.addr.replace(/Smtihfield/i, "Smithfield"));
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
   const href = ios ? `https://maps.apple.com/?daddr=${q}&q=${a}` : android ? `geo:0,0?q=${q}` : `https://www.google.com/maps/dir/?api=1&destination=${q}`;
