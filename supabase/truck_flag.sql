@@ -12,6 +12,8 @@ create table if not exists truck_flags (
   empty_fill uuid
 );
 alter table truck_flags enable row level security;
+-- Fill-ups done ahead of time for a specific truck (owner "Mark full").
+alter table fills add column if not exists truck text;
 -- Truck the driver picked at clock-in.
 alter table runs add column if not exists truck text;
 
@@ -44,6 +46,20 @@ begin
                order by r.started desc), '[]')
                from (select * from runs where truck is not null and truck <> 'none' order by started desc limit 300) r),
       'flags', (select coalesce(jsonb_agg(to_jsonb(t) order by t.ts desc), '[]') from (select * from truck_flags order by ts desc limit 200) t));
+  elsif p_action = 'truck_full' then
+    -- Trucks whose latest ahead-of-time fill came after the last shift that used them.
+    return (select coalesce(jsonb_object_agg(f.truck, jsonb_build_object('id', f.id, 'crew', f.crew, 'kind', f.kind, 'bags', f.bags, 'yard', f.yard, 'ts', f.ts)), '{}')
+            from (select distinct on (truck) * from fills where truck is not null order by truck, ts desc) f
+            where not exists (select 1 from runs r where r.truck = f.truck and r.started > f.ts));
+  elsif p_action = 'truck_fill' then
+    if not v_owner then raise exception 'owner_only'; end if;
+    insert into fills(id, crew, kind, bags, yard, run_id, ts, note, truck)
+      values ((d->>'id')::uuid, v_name, d->>'kind', nullif(d->>'bags','')::int, d->>'yard', null,
+              coalesce((d->>'ts')::timestamptz, now()), left('Filled ahead · Truck ' || coalesce(d->>'truck',''), 500), left(d->>'truck', 60))
+      on conflict (id) do nothing;
+  elsif p_action = 'truck_unfill' then
+    if not v_owner then raise exception 'owner_only'; end if;
+    delete from fills where id = (d->>'id')::uuid and truck is not null;
   elsif p_action = 'run_trucks' then
     if not v_owner then raise exception 'owner_only'; end if;
     return (select coalesce(jsonb_object_agg(r.id::text, r.truck), '{}') from runs r

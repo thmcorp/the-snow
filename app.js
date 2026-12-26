@@ -128,7 +128,8 @@ function loadPropSalt(pid) {
   rpc("recent", { prop_id: pid }, "prop_salt").then(l => { if (UI.here !== pid) return; const k = JSON.stringify(l || []);
     if (k !== JSON.stringify(UI.propSalt || [])) { UI.propSalt = l || []; UI.propSaltFor = pid; render(); } }).catch(() => {});
 }
-function loadTrucks() { if (AUTH && AUTH.role === "owner") rpc("run_trucks", {}, "truck_flag").then(m => { m = m || {}; const k = JSON.stringify(m); if (k !== JSON.stringify(UI.runTrucks || {})) { UI.runTrucks = m; render(); } }).catch(() => {});
+function loadTruckFull() { rpc("truck_full", {}, "truck_flag").then(m => { m = m && !Array.isArray(m) ? m : {}; const k = JSON.stringify(m); if (k !== JSON.stringify(UI.truckFull || {})) { UI.truckFull = m; render(); } }).catch(() => {}); }
+function loadTrucks() { loadTruckFull(); if (AUTH && AUTH.role === "owner") rpc("run_trucks", {}, "truck_flag").then(m => { m = m || {}; const k = JSON.stringify(m); if (k !== JSON.stringify(UI.runTrucks || {})) { UI.runTrucks = m; render(); } }).catch(() => {});
   loadTrucks2(); }
 function loadTrucks2() { rpc("truck_list", {}, "truck_flag").then(l => { l = l || []; OUTBOX.filter(i => i.action.startsWith("truck_")).forEach(i => { if (i.action === "truck_add") { if (!l.some(t => t.id === i.data.id)) l.push({ ...i.data, crew: i.data.crew || AUTH.name }); } else l = l.filter(t => t.id !== i.data.id); });
   const k = JSON.stringify(l); if (k !== JSON.stringify(UI.trucks || [])) { UI.trucks = l; LS.set("trucks", l); render(); } }).catch(() => {}); }
@@ -431,12 +432,16 @@ function whereNow(crew) {
 function viewStart() {
   if (UI.report) return viewReport(UI.report);
   const run = DATA.run, owner = AUTH.role === "owner";
-  const mine = DATA.entries || [], stops = new Set(mine.map(a => a.prop_id)).size;
+  const mine = DATA.entries || [], stops = new Set(mine.map(a => a.prop_id)).size, paused = !run && myPaused();
   const shift = run
     ? `<section class="arrive shift compact"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot"></span>On the clock</div>
         <div class="clock elapsed" data-since="${esc(run.started)}">${dur(Date.now() - new Date(run.started))}</div>
         <div class="muted small">Clocked in ${fmtWhen(run.started)}</div><div class="muted small"><b>${run.truck && run.truck !== "none" ? `Truck ${esc(run.truck)}` : run.truck === "none" ? "No truck" : "No truck picked"}</b> · <button class="linkbtn mylog-link" id="change-truck" style="display:inline">${run.truck ? "change" : "pick"}</button></div><button class="linkbtn mylog-link" id="my-today">View my log ›</button></div>
-        <button class="btn bad cc-btn" id="finish">End</button></section>`
+        <div class="cc-btns"><button class="btn bad cc-btn" id="finish">End</button><button class="btn walk cc-pause" id="pause-run">Pause</button></div></section>`
+    : paused ? `<section class="arrive waiting shift compact paused"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot off"></span>Shift paused</div>
+        <div class="muted small"><b>Truck ${esc(paused.truck)}</b> · paused ${hm(paused.ts)}${paused.note ? ` · salt: ${esc(paused.note)}` : ""}</div>
+        <div class="muted small">Tap Resume when you head back out.</div></div>
+        <button class="btn yes cc-btn" id="resume-run">Resume</button></section>`
     : `<section class="arrive waiting shift compact"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot off"></span>Off the clock</div>
         <div class="muted small">Tap Start when you get in the truck.</div></div>
         <button class="btn yes cc-btn" id="start-run">Start</button></section>`;
@@ -745,22 +750,8 @@ function openEndShift() {
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id === "left-sander") modal(`<div class="redbox">PLEASE EMPTY SANDER BEFORE CLOCK OUT</div>
         <button class="btn ghost block" id="cancel">OK, I'll empty it</button>
-        <button class="btn bad block" id="took-home">Took truck home, not emptied yet</button>`, y => { if (y.id === "took-home") { const rt = DATA.run.truck; if (rt && SALT_TRUCKS.some(z => z[0] === rt)) { E.truck = rt; stepTruckAmt(); } else stepTruck(); } });
+        <button class="btn walk block" id="pause-instead">Pause shift instead (salt stays in truck)</button>`, y => { if (y.id === "pause-instead") openPause(); });
       else if (x.id === "left-bags") stepBags(); });
-  const stepTruck = () => modal(`<h2>Which truck?</h2><div class="muted small" style="margin-top:-8px">The truck stays flagged until the sander is emptied.</div>
-    <div class="trucklist">${SALT_TRUCKS.map(([n, d]) => `<button class="btn salt truckbtn" data-truck="${n}"><span class="tk-l1"><b>${n}</b> - ${esc(truckParts(d)[0])}</span>${truckParts(d)[1] ? `<span class="tk-l2">${esc(truckParts(d)[1])}</span>` : ""}</button>`).join("")}</div>
-    <button class="btn ghost block" id="cancel">Cancel</button>`, x => { const b = x.closest("[data-truck]"); if (b) { E.truck = b.dataset.truck; stepTruckAmt(); } });
-  const stepTruckAmt = () => { modal(`<h2>Truck ${esc(E.truck)}</h2>
-    <div class="notewrap"><label class="f" for="tk-note">About how much salt is left in the sander?<textarea id="tk-note" rows="2" placeholder="e.g. half a sander"></textarea></label>
-    <button class="btn bad block huge" id="tk-done">Next</button></div>
-    <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
-      if (x.id !== "tk-done") return;
-      const n = document.getElementById("tk-note").value.trim(); if (!n) { toast("Write about how much salt is left"); return; }
-      const t = E.truck, rid = DATA.run.id;
-      stepNotes(() => { const ts = nowIso();
-        send("empty", { id: uuid(), kind: "left_bulk", yard: null, note: `Truck ${t} · ${n} · taken home`, run_id: rid, ts });
-        send("truck_add", { id: uuid(), truck: t, note: n, run_id: rid, ts }); }); });
-    document.getElementById("tk-note").focus(); };
   const stepBags = () => { modal(`<h2>Bags left on the truck</h2>
     <div class="notewrap"><label class="f" for="left-note">About how many bags are on the truck?<textarea id="left-note" rows="2" placeholder="e.g. 5 bags"></textarea></label>
     <button class="btn bad block huge" id="left-done">Next</button></div>
@@ -811,7 +802,7 @@ function openEndShift() {
 // Which truck the driver is using this shift (asked at clock-in; can be changed).
 function askTruck(then, title) {
   const cur = DATA.run && DATA.run.truck;
-  const btn = ([n, d], cls) => `<button class="btn ${cls} truckbtn${cur === n ? " sel" : ""}" data-pick-truck="${n}"><span class="tk-l1"><b>${n}</b> - ${esc(truckParts(d)[0])}</span>${truckParts(d)[1] ? `<span class="tk-l2">${esc(truckParts(d)[1])}</span>` : ""}</button>`;
+  const btn = ([n, d], cls) => `<button class="btn ${cls} truckbtn${cur === n ? " sel" : ""}" data-pick-truck="${n}"><span class="tk-l1"><b>${n}</b> - ${esc(truckParts(d)[0])}</span>${truckParts(d)[1] ? `<span class="tk-l2">${esc(truckParts(d)[1])}</span>` : ""}${(UI.truckFull || {})[n] ? `<span class="tk-full">✓ Already filled${UI.truckFull[n].kind === "bags" && UI.truckFull[n].bags ? ` · ${UI.truckFull[n].bags} bags` : ""} · no need to log a fill-up</span>` : ""}</button>`;
   modal(`<h2>${title || "Which truck are you using?"}</h2>
     <div class="muted small" style="font-weight:700;margin-top:-4px">Plow / Salt Trucks</div><div class="trucklist">${SALT_TRUCKS.map(t => btn(t, "salt")).join("")}</div>
     <div class="muted small" style="font-weight:700">Shovel Trucks</div><div class="trucklist">${SHOVEL_TRUCKS.map(t => btn(t, "walk")).join("")}</div>
@@ -825,6 +816,7 @@ function askTruck(then, title) {
 }
 function maybeAskTruck() {
   if (!AUTH || !DATA || !DATA.run || DATA.run.truck != null || UI.truckAsked === DATA.run.id) return;
+  { const pz = myPaused(); if (pz) { UI.truckAsked = DATA.run.id; const id = DATA.run.id; setTimeout(() => { send("run_truck", { id, truck: pz.truck }); send("truck_clear", { id: pz.id, ts: nowIso() }); toast(`Shift resumed · truck ${pz.truck}`); }, 0); return; } }
   setTimeout(() => { if (!DATA.run || DATA.run.truck != null || UI.truckAsked === DATA.run.id) return; const m = document.getElementById("modal"); if (m && m.innerHTML.trim()) { maybeAskTruck(); return; } UI.truckAsked = DATA.run.id; askTruck(); }, 600);
 }
 // ---------- Owner: Trucks page ----------
@@ -833,8 +825,8 @@ function runOutcome(r, flags) {
   if (!r.ended) return "On the clock now";
   const f = r.fills || [], fl = flags.find(x => x.run_id === r.id), e = f.filter(x => x.kind === "empty_bulk").pop(), lb = f.filter(x => x.kind === "left_bags").pop();
   const bags = lb ? ` · ${lb.note || "bags"} left on truck` : "";
-  if (fl && !fl.cleared_at) return `Taken home with salt (${esc(fl.note)})${bags}`;
-  if (fl) return `Taken home with salt, emptied ${md(fl.cleared_at)} ${hm(fl.cleared_at)}${fl.cleared_by ? " by " + esc(fl.cleared_by) : ""}${bags}`;
+  if (fl && !fl.cleared_at) return `Shift paused, salt kept in truck${fl.note ? ` (${esc(fl.note)})` : ""}`;
+  if (fl) return `Shift paused, salt kept in truck · resumed ${md(fl.cleared_at)} ${hm(fl.cleared_at)}`;
   if (e) return `Sander emptied at ${esc(e.yard || "?")}${e.note ? " (" + esc(e.note) + ")" : ""}${bags}`;
   return `All salt used${bags}`;
 }
@@ -844,65 +836,92 @@ function truckStatus(n, salter) {
   const live = last && !last.ended && Date.now() - new Date(last.started) < 24 * 3600e3;
   let cls = "idle", st = "No shifts yet";
   if (live) { cls = "use"; st = `In use · ${esc(last.crew)} since ${hm(last.started)}`; }
-  else if (salter && openFlag) { cls = "full"; st = `Has salt · not emptied (${esc(openFlag.note)})`; }
-  else if (last && salter) { cls = "empty"; st = "Empty"; }
-  else if (last) { const lb = (last.fills || []).filter(x => x.kind === "left_bags").pop(); cls = lb ? "full" : "empty"; st = lb ? `Bags left on truck (${esc(lb.note || "?")})` : "Empty"; }
+  else if ((UI.truckFull || {})[n]) { const fu = UI.truckFull[n]; cls = "empty"; st = `Full · filled ${md(fu.ts)} ${hm(fu.ts)}${fu.kind === "bags" && fu.bags ? ` · ${fu.bags} bags` : ""}`; }
+  else if (openFlag) { cls = "paused"; st = `Paused · ${esc(openFlag.crew)} has it${openFlag.note ? ` · salt: ${esc(openFlag.note)}` : ""}`; }
+  else if (last && salter) { cls = "idle"; st = "Empty"; }
+  else if (last) { const lb = (last.fills || []).filter(x => x.kind === "left_bags").pop(); cls = lb ? "paused" : "idle"; st = lb ? `Bags left on truck (${esc(lb.note || "?")})` : "Empty"; }
   const who = last ? `Last used by <b>${esc(last.crew)}</b> · ${md(last.started)} ${hm(last.started)}` : "";
   return { cls, st, who, runs, openFlag };
 }
 function viewTrucks() {
   if (!UI.truckData) loadTruckPage();
   const card = ([n, d], salter) => { const s = truckStatus(n, salter);
-    return `<button class="truckcard" data-truckpage="${n}"><div class="tc-top"><b>${n} - ${esc(truckParts(d)[0])}</b></div>${truckParts(d)[1] ? `<div class="small muted">${esc(truckParts(d)[1])}</div>` : ""}<div class="tc-stat"><span class="tstat ${s.cls}">${s.st}</span></div>${s.who ? `<div class="small">${s.who}</div>` : ""}</button>`; };
+    return `<button class="truckcard" data-truckpage="${n}"><div class="tc-top"><b>${n} - ${esc(truckParts(d)[0])}</b></div>${truckParts(d)[1] ? `<div class="small salter">${esc(truckParts(d)[1])}</div>` : ""}<div class="tc-stat"><span class="tstat ${s.cls}">${s.st}</span></div>${s.who ? `<div class="small">${s.who}</div>` : ""}</button>`; };
   return `<section class="panel"><h2>Trucks</h2><div class="muted small">Tap a truck to see who used it and what happened at clock-out.${UI.truckData ? "" : " Loading…"}</div></section>
     <section class="panel"><h2>Plow / Salt Trucks</h2><div class="truckcards">${SALT_TRUCKS.map(t => card(t, true)).join("")}</div></section>
     <section class="panel"><h2>Shovel Trucks</h2><div class="truckcards">${SHOVEL_TRUCKS.map(t => card(t, false)).join("")}</div></section>`;
+}
+// Owner fills a truck ahead of time: logs a Salt fill-up under the owner and marks the truck Full until a shift uses it.
+function markFull(n, salter) {
+  const save = (kind, bags, yard) => { const id = uuid(), ts = nowIso();
+    rpc("truck_fill", { id, truck: n, kind, bags, yard, ts }, "truck_flag").then(() => { UI.truckFull = { ...(UI.truckFull || {}), [n]: { id, crew: AUTH.name, kind, bags, yard, ts } }; document.getElementById("modal").innerHTML = ""; toast(`Truck ${n} marked full`); render(); loadTruckFull(); })
+      .catch(e => toast(e.code === "network" ? "No connection. Try again." : "Couldn't save (" + e.code + ")")); };
+  if (salter) modal(`<h2>Truck ${esc(n)} · fill sander</h2><div class="muted small" style="margin-top:-8px">From which Storage Facility?</div>
+    <div class="locs">${YARDS_BULK.map(l => `<button class="btn salt huge" data-mfloc="${l}">${l}</button>`).join("")}</div>
+    <button class="btn ghost block" id="cancel">Cancel</button>`, x => { const l = x.closest("[data-mfloc]"); if (l) save("bulk", null, l.dataset.mfloc); });
+  else { modal(`<h2>Truck ${esc(n)} · fill bags</h2>
+    <label class="f" for="mf-count">1. How many bags?<select id="mf-count"><option value="">Select…</option>${Array.from({ length: 50 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}</select></label>
+    <div class="muted small" style="font-weight:600">2. From which Storage Facility?</div>
+    <div class="locs small-locs">${YARDS_BAGS.map(l => `<button class="btn walk" data-mfbag="${l}">${l}</button>`).join("")}</div>
+    <button class="btn ghost block" id="cancel">Cancel</button>`, x => { const l = x.closest("[data-mfbag]"); if (!l) return; const c = +document.getElementById("mf-count").value; if (!c) { toast("Pick how many bags first"); return; } save("bags", c, l.dataset.mfbag); }); }
 }
 function openTruckPage(n) {
   const salter = SALT_TRUCKS.some(t => t[0] === n), info = (SALT_TRUCKS.concat(SHOVEL_TRUCKS).find(t => t[0] === n) || [n, ""])[1];
   const td = UI.truckData || { runs: [], flags: [] }, s = truckStatus(n, salter);
   const rows = s.runs.slice(0, 25).map(r => `<div class="shiftrow" style="text-align:left"><div><b>${esc(r.crew)}</b> · ${md(r.started)} · ${hm(r.started)}–${r.ended ? hm(r.ended) : "now"}</div><div class="small">${salter ? runOutcome(r, td.flags) : !r.ended ? "On the clock now" : (r.fills || []).some(x => x.kind === "left_bags") ? `${esc((r.fills || []).filter(x => x.kind === "left_bags").pop().note || "Bags")} left on truck` : "No bags left on truck"}</div></div>`).join("");
-  modal(`<h2>${esc(n)} - ${esc(truckParts(info)[0])}</h2>${truckParts(info)[1] ? `<div class="muted small" style="margin-top:-8px">${esc(truckParts(info)[1])}</div>` : ""}
+  modal(`<h2>${esc(n)} - ${esc(truckParts(info)[0])}</h2>${truckParts(info)[1] ? `<div class="small" style="margin-top:-8px;font-weight:800">${esc(truckParts(info)[1])}</div>` : ""}
     <div><span class="tstat ${s.cls}">${s.st}</span></div>
-    ${s.openFlag ? `<button class="btn yes block" id="tp-empty">Mark emptied</button>` : ""}
+    ${s.openFlag ? `<button class="btn ghost block" id="tp-empty">Paused shift details</button>` : ""}
+    ${(UI.truckFull || {})[n] ? `<button class="btn ghost block" id="tp-unfill">Undo "full" (remove that fill-up)</button>` : `<button class="btn ${salter ? "salt" : "walk"} block" id="tp-fill">Mark full (I filled it)</button>`}
     <h3 style="margin:4px 0 0">Recent shifts</h3>
     ${rows ? `<div class="shiftlist">${rows}</div>` : `<p class="muted" style="margin:0">Nobody has picked this truck at clock-in yet.</p>`}
     <button class="btn ghost block" id="cancel">Close</button>`, x => {
-      if (x.id === "tp-empty" && s.openFlag) { const f = (UI.trucks || []).find(t => t.id === s.openFlag.id) || s.openFlag; openTruckEmptied(f); }
+      if (x.id === "tp-fill") { markFull(n, salter); return; }
+      if (x.id === "tp-unfill") { const fu = UI.truckFull[n]; rpc("truck_unfill", { id: fu.id }, "truck_flag").then(() => { delete UI.truckFull[n]; toast(`Truck ${n} fill-up removed`); document.getElementById("modal").innerHTML = ""; render(); loadTruckFull(); }).catch(e => toast(e.code === "network" ? "No connection. Try again." : "Couldn't undo (" + e.code + ")")); return; }
+      if (x.id === "tp-empty" && s.openFlag) { const f = (UI.trucks || []).find(t => t.id === s.openFlag.id) || s.openFlag; openPausedOwner(f); }
     });
 }
-// A truck taken home with salt in it: log where it was emptied (no clock-in needed) and clear the flag.
-function openTruckEmptied(f) {
-  const E = {}, owner = AUTH.role === "owner", mine = f.crew.trim().toLowerCase() === AUTH.name.trim().toLowerCase();
-  const head = `<div class="muted small" style="text-transform:uppercase;letter-spacing:.08em;font-weight:700">Truck ${esc(f.truck)}${mine ? "" : " · " + esc(f.crew)}</div>`;
-  const s1 = () => modal(`${head}<h2 style="margin-top:-8px">Sander emptied</h2><div class="muted small" style="margin-top:-8px">Left in it: ${esc(f.note || "?")} · since ${md(f.ts)} ${hm(f.ts)}</div>
-    <div class="muted small" style="font-weight:600">At which Storage Facility was it emptied?</div>
-    <div class="locs">${YARDS_BULK.map(l => `<button class="btn salt huge" data-tkloc="${l}">${l}</button>`).join("")}</div>
-    ${owner && !mine ? `<button class="btn ghost block" id="tk-clear">Just clear the flag (no log entry)</button>` : ""}
+// Paused shift: the clock stops (the shift is ended for hours), the truck and its salt stay with the driver,
+// and Resume starts a new clock-in in the same truck. Salt questions only come at a real End.
+function openPause() {
+  if (!DATA.run) return;
+  const go = tr => { modal(`<h2>Pause your shift</h2>
+    <p style="margin:0;font-weight:600">Your clock stops now. Truck ${esc(tr)} and the salt in it stay with you. Tap <b>Resume</b> on Home when you head back out.</p>
+    <div class="notewrap"><label class="f" for="pz-note">About how much salt is in the truck? (optional)<textarea id="pz-note" rows="2" placeholder="e.g. full, 3/4"></textarea></label>
+    <button class="btn walk block huge" id="pz-done">Pause shift</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
-      if (x.id === "tk-clear") { document.getElementById("modal").innerHTML = ""; send("truck_clear", { id: f.id, ts: nowIso() }); toast(`Truck ${f.truck} cleared`); return; }
-      const l = x.closest("[data-tkloc]"); if (l) { E.yard = l.dataset.tkloc; s2(); } });
-  const s2 = () => { modal(`${head}<h2 style="margin-top:-8px">Sander emptied</h2><div class="muted small" style="margin-top:-8px">${esc(E.yard)}</div>
-    <div class="notewrap"><label class="f" for="tke-note">About how much?<textarea id="tke-note" rows="2" placeholder="e.g. half a sander">${esc(f.note || "")}</textarea></label>
-    <button class="btn yes block huge" id="tke-done">Save</button></div>
-    <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
-      if (x.id !== "tke-done") return;
-      const n = document.getElementById("tke-note").value.trim(); if (!n) { toast("Write about how much was emptied"); return; }
+      if (x.id !== "pz-done" || !DATA.run) return;
+      const n = document.getElementById("pz-note").value.trim(), rid = DATA.run.id, ts = nowIso();
       document.getElementById("modal").innerHTML = "";
-      const fid = uuid(), ts = nowIso();
-      send("empty", { id: fid, kind: "empty_bulk", bags: null, yard: E.yard, note: `Truck ${f.truck} · ${n}`, run_id: null, ts, ...(mine ? {} : { crew: f.crew }) });
-      send("truck_clear", { id: f.id, fill_id: fid, ts }); toast(`Truck ${f.truck} logged as emptied`); });
-    document.getElementById("tke-note").focus(); };
-  s1();
+      send("truck_add", { id: uuid(), truck: tr, note: n, run_id: rid, ts });
+      send("finish_run", { id: rid, ts }); if (AUTH) rpc("clear", { session: AUTH.session }, "crew_pos").catch(() => {}); UI.posSent = null;
+      UI.here = null; LS.del("here"); UI.report = null; UI.tab = "home"; LS.set("tab", "home"); render(); toTop(); toast("Shift paused");
+    }); };
+  const rt = DATA.run.truck;
+  if (rt && rt !== "none") go(rt);
+  else askTruck(tr => { if (!tr || tr === "none") { toast("Pick the truck you're keeping"); return; } if (DATA.run) send("run_truck", { id: DATA.run.id, truck: tr }); go(tr); }, "Which truck are you keeping?");
+}
+function resumeShift(f) {
+  if (DATA.run || !f) return;
+  const id = uuid(), ts = nowIso(); UI.truckAsked = id;
+  send("start_run", { id, ts }); send("run_truck", { id, truck: f.truck }); send("truck_clear", { id: f.id, ts });
+  startGps(); render(); toast(`Back on the clock · truck ${f.truck}`);
+}
+function myPaused() { const me = AUTH.name.trim().toLowerCase(); return (UI.trucks || []).filter(t => t.crew.trim().toLowerCase() === me).sort((a, b) => b.ts.localeCompare(a.ts))[0]; }
+// Owner: a driver's paused shift (truck kept with salt). Clearing is for cleanup, such as a truck that got emptied.
+function openPausedOwner(f) {
+  modal(`<div class="muted small" style="text-transform:uppercase;letter-spacing:.08em;font-weight:700">Paused shift</div><h2 style="margin-top:-8px">Truck ${esc(f.truck)} · ${esc(f.crew)}</h2>
+    <div class="muted small" style="margin-top:-8px">Paused ${md(f.ts)} ${hm(f.ts)}${f.note ? ` · salt in truck: ${esc(f.note)}` : ""}</div>
+    <p style="margin:0">${esc(f.crew)} resumes this shift from their Home screen. Clear it only if the truck was emptied or the shift won't be resumed.</p>
+    <button class="btn bad block" id="pz-clear">Clear paused shift</button>
+    <button class="btn ghost block" id="cancel">Close</button>`, (x, close) => {
+      if (x.id === "pz-clear") { document.getElementById("modal").innerHTML = ""; send("truck_clear", { id: f.id, ts: nowIso() }); toast("Cleared"); if (UI.tab === "trucks") loadTruckPage(); } });
 }
 function truckPanels(owner) {
   const all = UI.trucks || [], me = AUTH.name.trim().toLowerCase();
-  const mineT = all.filter(t => t.crew.trim().toLowerCase() === me);
-  const since = t => dur(Date.now() - new Date(t.ts));
-  const myBox = mineT.length ? mineT.map(t => `<button class="truckflag" data-tkflag="${esc(t.id)}"><div class="tf-h">Truck ${esc(t.truck)} still has salt</div><div class="small">${esc(t.note)} · taken home ${hm(t.ts)}</div><div class="tf-go">Emptied now ›</div></button>`).join("") : "";
   const others = owner ? all.filter(t => t.crew.trim().toLowerCase() !== me) : [];
-  const ownerBox = owner && others.length ? `<section class="panel"><h2>Trucks not emptied</h2><div class="muted small">Tap one when it's been emptied.</div><div class="shiftlist">${others.map(t => `<button class="shiftrow onclock-row" data-tkflag="${esc(t.id)}"><div><b>Truck ${esc(t.truck)}</b> · ${esc(t.crew)}</div><div class="small">${esc(t.note)} · ${since(t)} since ${md(t.ts)} ${hm(t.ts)} · <b style="color:var(--accent)">Mark emptied ›</b></div></button>`).join("")}</div></section>` : "";
-  return { myBox, ownerBox };
+  const ownerBox = owner && others.length ? `<section class="panel"><h2>Paused shifts</h2><div class="muted small">Off the clock, truck kept with salt in it.</div><div class="shiftlist">${others.map(t => `<button class="shiftrow onclock-row" data-tkflag="${esc(t.id)}"><div><b>${esc(t.crew)}</b> · Truck ${esc(t.truck)}</div><div class="small">Paused ${md(t.ts)} ${hm(t.ts)} · ${dur(Date.now() - new Date(t.ts))} ago${t.note ? ` · salt: ${esc(t.note)}` : ""}</div></button>`).join("")}</div></section>` : "";
+  return { myBox: "", ownerBox };
 }
 function confirmUncheck(pid, part) {
   const p = PROPS[pid]; if (!p || !DATA.storm) return; const sid = DATA.storm.id;
@@ -1144,11 +1163,13 @@ app.addEventListener("click", ev => {
   if (t.id === "finish") { openEndShift(); return; }
   if (t.id === "my-today" && DATA.run) { openShiftLog(AUTH.name, DATA.run.id, true); return; }
   if (t.dataset && t.dataset.truckpage) { openTruckPage(t.dataset.truckpage); return; }
-  if (t.dataset && t.dataset.tkflag) { const f = (UI.trucks || []).find(x => x.id === t.dataset.tkflag); if (f) openTruckEmptied(f); return; }
+  if (t.dataset && t.dataset.tkflag) { const f = (UI.trucks || []).find(x => x.id === t.dataset.tkflag); if (f) openPausedOwner(f); return; }
   { const ml = ev.target.closest("[data-maplink]"); if (ml) { window.open(ml.dataset.maplink, "_blank"); return; } }
   if (t.dataset && t.dataset.onclock) { openShiftLog(t.dataset.oncrew, t.dataset.onclock, false, () => document.getElementById("modal").innerHTML = ""); return; }
   if (t.id === "new-run") { UI.report = null; render(); return; }
-  if (t.id === "start-run") { if (DATA.run) return; askTruck(tr => { if (DATA.run) return; const id = uuid(); send("start_run", { id, ts: nowIso() }); UI.truckAsked = id; send("run_truck", { id, truck: tr }); startGps(); render(); toast("You're on the clock" + (tr !== "none" ? ` · truck ${tr}` : "")); }); return; }
+  if (t.id === "start-run") { if (DATA.run) return; askTruck(tr => { if (DATA.run) return; const id = uuid(); UI.truckAsked = id; send("start_run", { id, ts: nowIso() }); send("run_truck", { id, truck: tr }); startGps(); render(); toast("You're on the clock" + (tr !== "none" ? ` · truck ${tr}` : "")); }); return; }
+  if (t.id === "pause-run") { openPause(); return; }
+  if (t.id === "resume-run") { resumeShift(myPaused()); return; }
   if (t.id === "change-truck") { askTruck(null, "Switch truck"); return; }
   if (t.dataset.go) { setTimeout(() => { UI.tab = t.dataset.go; LS.set("tab", UI.tab); render(); toTop(); }, 140); return; }
   if (t.id === "save-spot") {

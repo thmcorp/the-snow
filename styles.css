@@ -314,7 +314,7 @@ button.onclock-row{display:block;width:100%;text-align:left;font:inherit;color:v
 .trucklist{display:grid;gap:10px}
 .truckbtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 16px;text-align:left}
 .truckbtn .tk-l1{font-size:18px;font-weight:700}.truckbtn .tk-l1 b{font-size:20px}
-.truckbtn .tk-l2{font-size:14px;font-weight:600;opacity:.9}
+.truckbtn .tk-l2{font-size:15px;font-weight:800}
 button.truckflag{display:block;width:100%;text-align:left;background:#c62828;color:#fff;border:0;border-radius:14px;padding:14px 16px;margin-bottom:14px;font:inherit;cursor:pointer}
 .truckflag .tf-h{font-family:var(--display);font-weight:800;font-size:22px;line-height:1.15}
 .truckflag .tf-go{margin-top:8px;display:inline-block;background:#fff;color:#c62828;font-weight:800;border-radius:10px;padding:6px 12px}
@@ -326,3 +326,8 @@ button.truckcard{display:block;width:100%;text-align:left;background:var(--surfa
 .tstat{display:inline-block;font-size:13px;font-weight:800;border-radius:999px;padding:3px 10px;background:#e3e7ec;color:#44505e}
 .tstat.full{background:#c62828;color:#fff}.tstat.empty{background:#2e7d32;color:#fff}.tstat.use{background:#ef6c00;color:#fff}
 .tc-stat{margin:6px 0 2px}
+.cc-btns{display:flex;flex-direction:column;gap:8px;flex:none}
+.arrive.shift.compact .cc-pause{min-width:112px;min-height:40px;font-size:16px;border-radius:10px;padding:6px 10px}
+.tstat.paused{background:#ef6c00;color:#fff}
+.truckcard .salter{font-weight:800;color:inherit}
+.truckbtn .tk-full{margin-top:4px;font-size:13px;font-weight:800;background:#fff;color:#2e7d32;border-radius:999px;padding:2px 8px}
