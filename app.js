@@ -9,6 +9,8 @@ const GPS_RADIUS_M = 120;
 const YARDS_BULK = ["Cranston", "Lincoln", "Providence"];
 // Plow / salt trucks with a salter (Tyler, 12-26). Shovel trucks (#5, #15) have no sander.
 const SHOVEL_TRUCKS = [["#5", "2017 Chevy 2500"], ["#15", "2017 Ford F150"]];
+// "2020 F550 (SNG) 3.0yd Salter" -> ["2020 F550 (SNG)", "3.0yd Salter"]
+const truckParts = d => { const m = /^(.*?)\s+(\d+(?:\.\d+)?yd.*)$/.exec(d || ""); return m ? [m[1], m[2]] : [d || "", ""]; };
 const SALT_TRUCKS = [["#4", "2026 F550 (SNG) 3.0yd Salter"], ["#11", "2019 F550 (SNG) 3.0yd Salter"], ["#46", "2020 F550 (SNG) 3.0yd Salter"], ["#6", "2019 F250 (Extended Cab) 2.0yd Salter"], ["#2", "2019 F250 (Crew Cab) 1.5yd Salter"]];
 const YARDS_BAGS = ["Cranston", "Lincoln", "Providence", "EG"];
 
@@ -746,7 +748,7 @@ function openEndShift() {
         <button class="btn bad block" id="took-home">Took truck home, not emptied yet</button>`, y => { if (y.id === "took-home") { const rt = DATA.run.truck; if (rt && SALT_TRUCKS.some(z => z[0] === rt)) { E.truck = rt; stepTruckAmt(); } else stepTruck(); } });
       else if (x.id === "left-bags") stepBags(); });
   const stepTruck = () => modal(`<h2>Which truck?</h2><div class="muted small" style="margin-top:-8px">The truck stays flagged until the sander is emptied.</div>
-    <div class="trucklist">${SALT_TRUCKS.map(([n, d]) => `<button class="btn salt truckbtn" data-truck="${n}"><b>${n}</b><span>${d}</span></button>`).join("")}</div>
+    <div class="trucklist">${SALT_TRUCKS.map(([n, d]) => `<button class="btn salt truckbtn" data-truck="${n}"><span class="tk-l1"><b>${n}</b> - ${esc(truckParts(d)[0])}</span>${truckParts(d)[1] ? `<span class="tk-l2">${esc(truckParts(d)[1])}</span>` : ""}</button>`).join("")}</div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => { const b = x.closest("[data-truck]"); if (b) { E.truck = b.dataset.truck; stepTruckAmt(); } });
   const stepTruckAmt = () => { modal(`<h2>Truck ${esc(E.truck)}</h2>
     <div class="notewrap"><label class="f" for="tk-note">About how much salt is left in the sander?<textarea id="tk-note" rows="2" placeholder="e.g. half a sander"></textarea></label>
@@ -809,7 +811,7 @@ function openEndShift() {
 // Which truck the driver is using this shift (asked at clock-in; can be changed).
 function askTruck(then, title) {
   const cur = DATA.run && DATA.run.truck;
-  const btn = ([n, d], cls) => `<button class="btn ${cls} truckbtn${cur === n ? " sel" : ""}" data-pick-truck="${n}"><b>${n}</b><span>${d}</span></button>`;
+  const btn = ([n, d], cls) => `<button class="btn ${cls} truckbtn${cur === n ? " sel" : ""}" data-pick-truck="${n}"><span class="tk-l1"><b>${n}</b> - ${esc(truckParts(d)[0])}</span>${truckParts(d)[1] ? `<span class="tk-l2">${esc(truckParts(d)[1])}</span>` : ""}</button>`;
   modal(`<h2>${title || "Which truck are you using?"}</h2>
     <div class="muted small" style="font-weight:700;margin-top:-4px">Plow / Salt Trucks</div><div class="trucklist">${SALT_TRUCKS.map(t => btn(t, "salt")).join("")}</div>
     <div class="muted small" style="font-weight:700">Shovel Trucks</div><div class="trucklist">${SHOVEL_TRUCKS.map(t => btn(t, "walk")).join("")}</div>
@@ -851,7 +853,7 @@ function truckStatus(n, salter) {
 function viewTrucks() {
   if (!UI.truckData) loadTruckPage();
   const card = ([n, d], salter) => { const s = truckStatus(n, salter);
-    return `<button class="truckcard" data-truckpage="${n}"><div class="tc-top"><b>Truck ${n}</b><span class="tstat ${s.cls}">${s.st}</span></div><div class="small muted">${esc(d)}</div>${s.who ? `<div class="small">${s.who}</div>` : ""}</button>`; };
+    return `<button class="truckcard" data-truckpage="${n}"><div class="tc-top"><b>${n} - ${esc(truckParts(d)[0])}</b></div>${truckParts(d)[1] ? `<div class="small muted">${esc(truckParts(d)[1])}</div>` : ""}<div class="tc-stat"><span class="tstat ${s.cls}">${s.st}</span></div>${s.who ? `<div class="small">${s.who}</div>` : ""}</button>`; };
   return `<section class="panel"><h2>Trucks</h2><div class="muted small">Tap a truck to see who used it and what happened at clock-out.${UI.truckData ? "" : " Loading…"}</div></section>
     <section class="panel"><h2>Plow / Salt Trucks</h2><div class="truckcards">${SALT_TRUCKS.map(t => card(t, true)).join("")}</div></section>
     <section class="panel"><h2>Shovel Trucks</h2><div class="truckcards">${SHOVEL_TRUCKS.map(t => card(t, false)).join("")}</div></section>`;
@@ -860,7 +862,7 @@ function openTruckPage(n) {
   const salter = SALT_TRUCKS.some(t => t[0] === n), info = (SALT_TRUCKS.concat(SHOVEL_TRUCKS).find(t => t[0] === n) || [n, ""])[1];
   const td = UI.truckData || { runs: [], flags: [] }, s = truckStatus(n, salter);
   const rows = s.runs.slice(0, 25).map(r => `<div class="shiftrow" style="text-align:left"><div><b>${esc(r.crew)}</b> · ${md(r.started)} · ${hm(r.started)}–${r.ended ? hm(r.ended) : "now"}</div><div class="small">${salter ? runOutcome(r, td.flags) : !r.ended ? "On the clock now" : (r.fills || []).some(x => x.kind === "left_bags") ? `${esc((r.fills || []).filter(x => x.kind === "left_bags").pop().note || "Bags")} left on truck` : "No bags left on truck"}</div></div>`).join("");
-  modal(`<h2>Truck ${esc(n)}</h2><div class="muted small" style="margin-top:-8px">${esc(info)}</div>
+  modal(`<h2>${esc(n)} - ${esc(truckParts(info)[0])}</h2>${truckParts(info)[1] ? `<div class="muted small" style="margin-top:-8px">${esc(truckParts(info)[1])}</div>` : ""}
     <div><span class="tstat ${s.cls}">${s.st}</span></div>
     ${s.openFlag ? `<button class="btn yes block" id="tp-empty">Mark emptied</button>` : ""}
     <h3 style="margin:4px 0 0">Recent shifts</h3>
