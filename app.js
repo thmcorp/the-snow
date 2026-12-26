@@ -208,7 +208,7 @@ function openSheetView(which) {
   const title = { main: "Salt log", fills: "Salt Fill-Up / Empty", notes: "Shift notes", data: "Log data" }[which];
   const empty = `<p class="muted" style="margin:8px">Nothing here yet.</p>`;
   const html = which === "main" ? tableHTML(od.entries)
-    : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Filled with</th></tr></thead><tbody>${[...od.fills].reverse().map(x => `<tr><td class="t">${md(x.ts)} ${hm(x.ts)}</td><td><b>${esc(x.crew)}</b></td><td>${esc(fillWord(x))}</td></tr>`).join("")}</tbody></table></div>` : empty)
+    : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:520px"><thead><tr><th>When</th><th>Driver</th><th>Fill</th><th>Empty</th><th>Left on truck</th></tr></thead><tbody>${[...od.fills].reverse().map(x => { const c = fillCols(x.kind), w = esc(fillWord(x)); return `<tr><td class="t">${md(x.ts)} ${hm(x.ts)}</td><td><b>${esc(x.crew)}</b></td><td>${c === 0 ? w : ""}</td><td>${c === 1 ? w : ""}</td><td>${c === 2 ? w : ""}</td></tr>`; }).join("")}</tbody></table></div>` : empty)
     : which === "notes" ? ((od.notes || []).length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Note</th></tr></thead><tbody>${[...od.notes].reverse().map(n => `<tr><td class="t">${md(n.ts)} ${hm(n.ts)}</td><td><b>${esc(n.crew)}</b></td><td style="white-space:pre-wrap">${esc(n.note)}</td></tr>`).join("")}</tbody></table></div>` : empty)
     : (dataRows(od).length ? logDataTable(dataRows(od).reverse()) : empty);
   const v = document.createElement("div"); v.className = "mapview sheetview fit";
@@ -239,14 +239,17 @@ function rangeName(od) {
   const f = t => { const d = new Date(t); return `${d.getMonth() + 1}-${d.getDate()}-${String(d.getFullYear()).slice(2)}`; };
   const a = f(ts[0]), b = f(ts[ts.length - 1]); return a === b ? a : `${a} - ${b}`;
 }
+// 0 = fill-up, 1 = emptied, 2 = left on the truck
+const fillCols = k => /^empty_/.test(k) ? 1 : /^left_/.test(k) ? 2 : 0;
 function exportXlsx(od) {
   if (typeof XLSX === "undefined") { toast("Excel export didn't load. Check your connection and try again."); return; }
   const aoa = [["Property", "", "Salt Parking Lot(s)", "Salt Walks"], []];
   sheetRows(od.entries).forEach(r => { if (r.heading) { if (aoa.length > 2) aoa.push([]); aoa.push([r.heading]); aoa.push([]); } else aoa.push([r.prop, "", r.drives, r.nowalk ? "" : r.walks]); });
   const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 60 }, { wch: 2 }, { wch: 70 }, { wch: 55 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Main log");
-  const fl = [["Date", "Time", "Driver", "Filled with", "Bags", "Yard", "Notes"], ...od.fills.map(x => [md(x.ts), hm(x.ts), x.crew, x.kind === "bulk" ? "Sander" : x.kind === "bags" ? "Bags" : x.kind === "empty_bulk" ? "Emptied sander" : x.kind === "empty_bags" ? "Emptied bags" : x.kind === "left_bulk" ? "Left on truck (sander)" : "Left on truck (bags)", x.bags || "", x.yard || "", x.note || ""])];
-  const ws3 = XLSX.utils.aoa_to_sheet(fl); ws3["!cols"] = [{ wch: 7 }, { wch: 6 }, { wch: 14 }, { wch: 11 }, { wch: 6 }, { wch: 12 }]; XLSX.utils.book_append_sheet(wb, ws3, "Salt Fill-Up - Empty");
+  const fl = [["Date", "Time", "Driver", "Fill", "Empty", "Left on truck", "Bags", "Yard", "Notes"], ...od.fills.map(x => { const what = /bulk/.test(x.kind) ? "Sander" : "Bags", c = fillCols(x.kind);
+    return [md(x.ts), hm(x.ts), x.crew, c === 0 ? what : "", c === 1 ? what : "", c === 2 ? what : "", x.bags || "", x.yard || "", x.note || ""]; })];
+  const ws3 = XLSX.utils.aoa_to_sheet(fl); ws3["!cols"] = [{ wch: 7 }, { wch: 6 }, { wch: 14 }, { wch: 8 }, { wch: 8 }, { wch: 13 }, { wch: 6 }, { wch: 12 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws3, "Salt Fill-Up - Empty");
   const det = [["Date", "Time", "Driver", "Type", "Property", "Area", "Detail"], ...dataRows(od).map(r => [md(r.ts), hm(r.ts), r.crew, r.type, PROPS[r.prop] ? PROPS[r.prop].label : r.prop, areaWord(r), r.detail])];
   const ws2 = XLSX.utils.aoa_to_sheet(det); ws2["!cols"] = [{ wch: 7 }, { wch: 6 }, { wch: 14 }, { wch: 10 }, { wch: 60 }, { wch: 12 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws2, "Log data");
   XLSX.writeFile(wb, rangeName(od) + ".xlsx");
