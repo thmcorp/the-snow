@@ -140,6 +140,7 @@ async function refresh() {
     if (AUTH.role !== st.role) { AUTH.role = st.role; LS.set("auth", AUTH); }
     setOnline(true);
     if (AUTH.role === "owner" && UI.tab === "logs") await loadOwnerData();
+    if (AUTH.role === "owner" && UI.tab === "trucks") loadTruckPage();
   } catch (e) {
     if (e.code === "bad_pin") { signOutLocal("Your PIN changed. Sign in again."); return; }
     if (e.code === "signed_out_by_owner") { signOutLocal("You were clocked out and signed out by the owner."); return; }
@@ -595,12 +596,12 @@ function render() {
   buildRoutes();
   tabs.hidden = false;
   who.innerHTML = `<span class="small"><b>${esc(AUTH.name)}</b></span><button class="menu-btn" id="menu-btn" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><span></span><span></span><span></span></button>`;
-  const owner = AUTH.role === "owner"; if (!owner && (UI.tab === "logs" || UI.tab === "crew")) UI.tab = "home";
+  const owner = AUTH.role === "owner"; if (!owner && (UI.tab === "logs" || UI.tab === "crew" || UI.tab === "trucks")) UI.tab = "home";
   // Logs and Crew (owner only) live in the top-right menu, so everyone's bottom bar is the same four tabs.
   document.getElementById("tab-logs").hidden = true; document.getElementById("tab-crew").hidden = true; document.getElementById("tab-mine").hidden = false;
   document.querySelector(".tabs .wrap").style.gridTemplateColumns = "repeat(4,1fr)"; tabs.classList.remove("six");
   maybeAskTruck();
-  app.innerHTML = UI.tab === "home" ? viewStart() : UI.tab === "clear" ? viewClear() : UI.tab === "logs" ? viewLogs() : UI.tab === "crew" ? viewCrew() : UI.tab === "mine" ? viewMine() : viewRun();
+  app.innerHTML = UI.tab === "home" ? viewStart() : UI.tab === "clear" ? viewClear() : UI.tab === "logs" ? viewLogs() : UI.tab === "crew" ? viewCrew() : UI.tab === "trucks" ? viewTrucks() : UI.tab === "mine" ? viewMine() : viewRun();
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === UI.tab));
   setOnline(UI.online);
 }
@@ -810,8 +811,8 @@ function askTruck(then, title) {
   const cur = DATA.run && DATA.run.truck;
   const btn = ([n, d], cls) => `<button class="btn ${cls} truckbtn${cur === n ? " sel" : ""}" data-pick-truck="${n}"><b>${n}</b><span>${d}</span></button>`;
   modal(`<h2>${title || "Which truck are you using?"}</h2>
-    <div class="muted small" style="font-weight:700;margin-top:-4px">Plow / salt trucks</div><div class="trucklist">${SALT_TRUCKS.map(t => btn(t, "salt")).join("")}</div>
-    <div class="muted small" style="font-weight:700">Shovel trucks</div><div class="trucklist">${SHOVEL_TRUCKS.map(t => btn(t, "walk")).join("")}</div>
+    <div class="muted small" style="font-weight:700;margin-top:-4px">Plow / Salt Trucks</div><div class="trucklist">${SALT_TRUCKS.map(t => btn(t, "salt")).join("")}</div>
+    <div class="muted small" style="font-weight:700">Shovel Trucks</div><div class="trucklist">${SHOVEL_TRUCKS.map(t => btn(t, "walk")).join("")}</div>
     <button class="btn ghost block" data-pick-truck="none">No truck / other</button>
     <button class="btn ghost block" id="cancel">${then ? "Cancel" : "Later"}</button>`, x => {
       const b = x.closest("[data-pick-truck]"); if (!b) return;
@@ -823,6 +824,50 @@ function askTruck(then, title) {
 function maybeAskTruck() {
   if (!AUTH || !DATA || !DATA.run || DATA.run.truck != null || UI.truckAsked === DATA.run.id) return;
   setTimeout(() => { if (!DATA.run || DATA.run.truck != null || UI.truckAsked === DATA.run.id) return; const m = document.getElementById("modal"); if (m && m.innerHTML.trim()) { maybeAskTruck(); return; } UI.truckAsked = DATA.run.id; askTruck(); }, 600);
+}
+// ---------- Owner: Trucks page ----------
+function loadTruckPage() { rpc("trucks", {}, "truck_flag").then(r => { UI.truckData = r || { runs: [], flags: [] }; if (UI.tab === "trucks") render(); }).catch(() => { if (!UI.truckData) toast("Couldn't load trucks. Check your connection."); }); }
+function runOutcome(r, flags) {
+  if (!r.ended) return "On the clock now";
+  const f = r.fills || [], fl = flags.find(x => x.run_id === r.id), e = f.filter(x => x.kind === "empty_bulk").pop(), lb = f.filter(x => x.kind === "left_bags").pop();
+  const bags = lb ? ` · ${lb.note || "bags"} left on truck` : "";
+  if (fl && !fl.cleared_at) return `Taken home with salt (${esc(fl.note)})${bags}`;
+  if (fl) return `Taken home with salt, emptied ${md(fl.cleared_at)} ${hm(fl.cleared_at)}${fl.cleared_by ? " by " + esc(fl.cleared_by) : ""}${bags}`;
+  if (e) return `Sander emptied at ${esc(e.yard || "?")}${e.note ? " (" + esc(e.note) + ")" : ""}${bags}`;
+  return `All salt used${bags}`;
+}
+function truckStatus(n, salter) {
+  const td = UI.truckData || { runs: [], flags: [] };
+  const runs = td.runs.filter(r => r.truck === n), last = runs[0], openFlag = td.flags.find(f => f.truck === n && !f.cleared_at);
+  const live = last && !last.ended && Date.now() - new Date(last.started) < 24 * 3600e3;
+  let cls = "idle", st = "No shifts yet";
+  if (live) { cls = "use"; st = `In use · ${esc(last.crew)} since ${hm(last.started)}`; }
+  else if (salter && openFlag) { cls = "full"; st = `Has salt · not emptied (${esc(openFlag.note)})`; }
+  else if (last) { cls = salter ? "empty" : "idle"; st = salter ? "Empty" : "No salter"; }
+  else if (!salter) st = "No salter · no shifts yet";
+  const who = last ? `Last used by <b>${esc(last.crew)}</b> · ${md(last.started)} ${hm(last.started)}` : "";
+  return { cls, st, who, runs, openFlag };
+}
+function viewTrucks() {
+  if (!UI.truckData) loadTruckPage();
+  const card = ([n, d], salter) => { const s = truckStatus(n, salter);
+    return `<button class="truckcard" data-truckpage="${n}"><div class="tc-top"><b>Truck ${n}</b><span class="tstat ${s.cls}">${s.st}</span></div><div class="small muted">${esc(d)}</div>${s.who ? `<div class="small">${s.who}</div>` : ""}</button>`; };
+  return `<section class="panel"><h2>Trucks</h2><div class="muted small">Tap a truck to see who used it and what happened at clock-out.${UI.truckData ? "" : " Loading…"}</div></section>
+    <section class="panel"><h2>Plow / Salt Trucks</h2><div class="truckcards">${SALT_TRUCKS.map(t => card(t, true)).join("")}</div></section>
+    <section class="panel"><h2>Shovel Trucks</h2><div class="truckcards">${SHOVEL_TRUCKS.map(t => card(t, false)).join("")}</div></section>`;
+}
+function openTruckPage(n) {
+  const salter = SALT_TRUCKS.some(t => t[0] === n), info = (SALT_TRUCKS.concat(SHOVEL_TRUCKS).find(t => t[0] === n) || [n, ""])[1];
+  const td = UI.truckData || { runs: [], flags: [] }, s = truckStatus(n, salter);
+  const rows = s.runs.slice(0, 25).map(r => `<div class="shiftrow" style="text-align:left"><div><b>${esc(r.crew)}</b> · ${md(r.started)} · ${hm(r.started)}–${r.ended ? hm(r.ended) : "now"}</div>${salter ? `<div class="small">${runOutcome(r, td.flags)}</div>` : ""}</div>`).join("");
+  modal(`<h2>Truck ${esc(n)}</h2><div class="muted small" style="margin-top:-8px">${esc(info)}</div>
+    <div><span class="tstat ${s.cls}">${s.st}</span></div>
+    ${s.openFlag ? `<button class="btn yes block" id="tp-empty">Mark emptied</button>` : ""}
+    <h3 style="margin:4px 0 0">Recent shifts</h3>
+    ${rows ? `<div class="shiftlist">${rows}</div>` : `<p class="muted" style="margin:0">Nobody has picked this truck at clock-in yet.</p>`}
+    <button class="btn ghost block" id="cancel">Close</button>`, x => {
+      if (x.id === "tp-empty" && s.openFlag) { const f = (UI.trucks || []).find(t => t.id === s.openFlag.id) || s.openFlag; openTruckEmptied(f); }
+    });
 }
 // A truck taken home with salt in it: log where it was emptied (no clock-in needed) and clear the flag.
 function openTruckEmptied(f) {
@@ -1047,7 +1092,7 @@ document.getElementById("who-bar").addEventListener("click", ev => {
   ev.stopPropagation();
   const m = document.getElementById("page-menu"), tabs = document.querySelector(".tabs");
   if (!m.hidden) { closeMenu(); return; }
-  m.innerHTML = [...tabs.querySelectorAll("button[data-tab]")].filter(b => !b.hidden || (AUTH && AUTH.role === "owner" && (b.dataset.tab === "logs" || b.dataset.tab === "crew"))).map(b => `<button role="menuitem" data-go="${b.dataset.tab}"${b.dataset.tab === UI.tab ? ' aria-current="page"' : ""}>${esc(b.textContent)}</button>`).join("")
+  m.innerHTML = [...tabs.querySelectorAll("button[data-tab]")].filter(b => !b.hidden || (AUTH && AUTH.role === "owner" && (b.dataset.tab === "logs" || b.dataset.tab === "crew" || b.dataset.tab === "trucks"))).map(b => `<button role="menuitem" data-go="${b.dataset.tab}"${b.dataset.tab === UI.tab ? ' aria-current="page"' : ""}>${esc(b.textContent)}</button>`).join("")
     + `<hr><button role="menuitem" class="signout" data-act="logout">Sign out</button>`;
   m.hidden = false; btn.setAttribute("aria-expanded", "true");
 });
@@ -1096,6 +1141,7 @@ app.addEventListener("click", ev => {
   if (t.dataset.entry) { const e = DATA.entries.find(a => a.id === t.dataset.entry) || (UI.propSalt || []).find(a => a.id === t.dataset.entry && (a.crew || "").trim().toLowerCase() === AUTH.name.trim().toLowerCase()); if (e) openEdit(e, () => loadPropSalt(UI.here)); return; }
   if (t.id === "finish") { openEndShift(); return; }
   if (t.id === "my-today" && DATA.run) { openShiftLog(AUTH.name, DATA.run.id, true); return; }
+  if (t.dataset && t.dataset.truckpage) { openTruckPage(t.dataset.truckpage); return; }
   if (t.dataset && t.dataset.tkflag) { const f = (UI.trucks || []).find(x => x.id === t.dataset.tkflag); if (f) openTruckEmptied(f); return; }
   { const ml = ev.target.closest("[data-maplink]"); if (ml) { window.open(ml.dataset.maplink, "_blank"); return; } }
   if (t.dataset && t.dataset.onclock) { openShiftLog(t.dataset.oncrew, t.dataset.onclock, false, () => document.getElementById("modal").innerHTML = ""); return; }

@@ -36,6 +36,14 @@ begin
   if p_action = 'truck_list' then
     return (select coalesce(jsonb_agg(to_jsonb(t) order by t.ts), '[]') from truck_flags t
             where t.cleared_at is null and (v_owner or lower(trim(t.crew)) = lower(v_name)));
+  elsif p_action = 'trucks' then
+    if not v_owner then raise exception 'owner_only'; end if;
+    return jsonb_build_object(
+      'runs', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'crew', r.crew, 'truck', r.truck, 'started', r.started, 'ended', r.ended,
+                 'fills', (select coalesce(jsonb_agg(jsonb_build_object('kind', f.kind, 'yard', f.yard, 'bags', f.bags, 'note', f.note, 'ts', f.ts) order by f.ts), '[]') from fills f where f.run_id = r.id))
+               order by r.started desc), '[]')
+               from (select * from runs where truck is not null and truck <> 'none' order by started desc limit 300) r),
+      'flags', (select coalesce(jsonb_agg(to_jsonb(t) order by t.ts desc), '[]') from (select * from truck_flags order by ts desc limit 200) t));
   elsif p_action = 'run_trucks' then
     if not v_owner then raise exception 'owner_only'; end if;
     return (select coalesce(jsonb_object_agg(r.id::text, r.truck), '{}') from runs r
