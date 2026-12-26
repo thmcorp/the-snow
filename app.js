@@ -108,6 +108,12 @@ function send(action, data) {
   const item = { action, data: { ...data } };
   OUTBOX.push(item); LS.set("outbox", OUTBOX);
   applyLocal(item); LS.set("data", DATA);
+  // Every fill-up / empty in a shift is tagged with the shift's truck.
+  if ((action === "fill" || action === "empty") && DATA && DATA.run && !noTruck(DATA.run) && data.id) {
+    const f = (DATA.fills || []).find(x => x.id === data.id); if (f) f.truck = DATA.run.truck;
+    OUTBOX.push({ action: "run_fill_truck", data: { id: data.id, truck: DATA.run.truck } }); LS.set("outbox", OUTBOX);
+  }
+  if (action === "run_truck" && data.truck && data.truck !== "none") (DATA.fills || []).filter(f => f.run_id === data.id && !f.truck).forEach(f => { f.truck = data.truck; OUTBOX.push({ action: "run_fill_truck", data: { id: f.id, truck: data.truck } }); LS.set("outbox", OUTBOX); });
   render(); flush();
 }
 async function flush() {
@@ -208,7 +214,7 @@ function openSheetView(which) {
   const title = { main: "Salt log", fills: "Salt Fill-Up / Empty", notes: "Shift notes", data: "Log data" }[which];
   const empty = `<p class="muted" style="margin:8px">Nothing here yet.</p>`;
   const html = which === "main" ? tableHTML(od.entries)
-    : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:560px"><thead><tr><th>Date</th><th>Driver</th><th>Fill</th><th>Empty</th><th>Left on truck</th><th>Notes</th></tr></thead><tbody>${fillDays(od.fills).reverse().map(g => `<tr><td class="t">${g.date}</td><td><b>${esc(g.crew)}</b></td>${g.cols.map(c => `<td>${c.map(esc).join("<br>")}</td>`).join("")}<td>${g.notes.map(esc).join("<br>")}</td></tr>`).join("")}</tbody></table></div>` : empty)
+    : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:560px"><thead><tr><th>Date</th><th>Driver</th><th>Truck</th><th>Fill</th><th>Empty</th><th>Left on truck</th><th>Notes</th></tr></thead><tbody>${fillDays(od.fills).reverse().map(g => `<tr><td class="t">${g.date}</td><td><b>${esc(g.crew)}</b></td><td>${esc(g.trucks.join(", "))}</td>${g.cols.map(c => `<td>${c.map(esc).join("<br>")}</td>`).join("")}<td>${g.notes.map(esc).join("<br>")}</td></tr>`).join("")}</tbody></table></div>` : empty)
     : which === "notes" ? ((od.notes || []).length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Note</th></tr></thead><tbody>${[...od.notes].reverse().map(n => `<tr><td class="t">${md(n.ts)} ${hm(n.ts)}</td><td><b>${esc(n.crew)}</b></td><td style="white-space:pre-wrap">${esc(n.note)}</td></tr>`).join("")}</tbody></table></div>` : empty)
     : (dataRows(od).length ? logDataTable(dataRows(od).reverse()) : empty);
   const v = document.createElement("div"); v.className = "mapview sheetview fit";
@@ -246,7 +252,8 @@ function fillDays(fills) {
   const rows = [], byKey = {};
   [...fills].sort((a, b) => a.ts.localeCompare(b.ts)).forEach(x => {
     const date = md(x.ts), key = date + "|" + x.crew.trim().toLowerCase();
-    let g = byKey[key]; if (!g) { g = byKey[key] = { date, ts: x.ts, crew: x.crew, cols: [[], [], []], notes: [] }; rows.push(g); }
+    let g = byKey[key]; if (!g) { g = byKey[key] = { date, ts: x.ts, crew: x.crew, cols: [[], [], []], notes: [], trucks: [] }; rows.push(g); }
+    if (x.truck && !g.trucks.includes(x.truck)) g.trucks.push(x.truck);
     const c = fillCols(x.kind), what = /bulk/.test(x.kind) ? "Sander" : `Bags${x.bags ? " " + x.bags : ""}`;
     const note = (x.note || "").replace(/^\d+ bags$/, "");
     g.cols[c].push([what, x.yard, hm(x.ts)].filter(Boolean).join(" · ") + (c === 2 && note ? ` (${note})` : ""));
@@ -260,8 +267,8 @@ function exportXlsx(od) {
   sheetRows(od.entries).forEach(r => { if (r.heading) { if (aoa.length > 2) aoa.push([]); aoa.push([r.heading]); aoa.push([]); } else aoa.push([r.prop, "", r.drives, r.nowalk ? "" : r.walks]); });
   const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 60 }, { wch: 2 }, { wch: 70 }, { wch: 55 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Main log");
-  const fl = [["Date", "Driver", "Fill", "Empty", "Left on truck", "Notes"], ...fillDays(od.fills).map(g => [g.date, g.crew, g.cols[0].join("; "), g.cols[1].join("; "), g.cols[2].join("; "), g.notes.join("; ")])];
-  const ws3 = XLSX.utils.aoa_to_sheet(fl); ws3["!cols"] = [{ wch: 7 }, { wch: 14 }, { wch: 34 }, { wch: 34 }, { wch: 24 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws3, "Salt Fill-Up - Empty");
+  const fl = [["Date", "Driver", "Truck", "Fill", "Empty", "Left on truck", "Notes"], ...fillDays(od.fills).map(g => [g.date, g.crew, g.trucks.join(", "), g.cols[0].join("; "), g.cols[1].join("; "), g.cols[2].join("; "), g.notes.join("; ")])];
+  const ws3 = XLSX.utils.aoa_to_sheet(fl); ws3["!cols"] = [{ wch: 7 }, { wch: 14 }, { wch: 8 }, { wch: 34 }, { wch: 34 }, { wch: 24 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws3, "Salt Fill-Up - Empty");
   const det = [["Date", "Time", "Driver", "Type", "Property", "Area", "Detail"], ...dataRows(od).map(r => [md(r.ts), hm(r.ts), r.crew, r.type, PROPS[r.prop] ? PROPS[r.prop].label : r.prop, areaWord(r), r.detail])];
   const ws2 = XLSX.utils.aoa_to_sheet(det); ws2["!cols"] = [{ wch: 7 }, { wch: 6 }, { wch: 14 }, { wch: 10 }, { wch: 60 }, { wch: 12 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws2, "Log data");
   XLSX.writeFile(wb, rangeName(od) + ".xlsx");
@@ -465,7 +472,7 @@ function viewStart() {
     : run
     ? `<section class="arrive shift compact"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot"></span>On the clock</div>
         <div class="clock elapsed" data-since="${esc(workSince(run))}">${dur(workMs(run))}</div>
-        <div class="muted small">Clocked in ${fmtWhen(run.started)}</div><div class="muted small"><b>${run.truck && run.truck !== "none" ? `Truck ${esc(run.truck)}` : run.truck === "none" ? "No truck" : "No truck picked"}</b> · <button class="linkbtn mylog-link" id="change-truck" style="display:inline">${run.truck ? "change" : "pick"}</button></div><button class="linkbtn mylog-link" id="my-today">View my log ›</button></div>
+        <div class="muted small">Clocked in ${fmtWhen(run.started)}</div><div class="muted small"><b>${noTruck(run) ? "No truck picked" : `Truck ${esc(run.truck)}`}</b> · <button class="linkbtn mylog-link" id="change-truck" style="display:inline">${noTruck(run) ? "pick" : "change"}</button></div><button class="linkbtn mylog-link" id="my-today">View my log ›</button></div>
         <div class="cc-btns"><button class="btn bad cc-btn" id="finish">End</button><button class="btn walk cc-pause" id="pause-run">Pause</button></div></section>`
     : `<section class="arrive waiting shift compact"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot off"></span>Off the clock</div>
         <div class="muted small">Tap Start when you get in the truck.</div></div>
@@ -646,8 +653,8 @@ function arriveAt(pid, auto) {
   if (auto && navigator.vibrate) navigator.vibrate(200);
   refresh();
 }
-function modal(html, onClick) { const m = document.getElementById("modal"); m.innerHTML = `<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog">${html}</div></div>`;
-  m.onclick = ev => { const t = ev.target; if (t.id === "sbg") { m.innerHTML = ""; return; }
+function modal(html, onClick, lock) { const m = document.getElementById("modal"); if (lock) m.dataset.lock = "1"; else delete m.dataset.lock; m.innerHTML = `<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog">${html}</div></div>`;
+  m.onclick = ev => { const t = ev.target; if (t.id === "sbg") { if (!m.dataset.lock) m.innerHTML = ""; return; }
     if (t.id === "cancel") { if (m.dataset.busy) return; m.dataset.busy = "1"; t.classList.add("tapped"); setTimeout(() => { delete m.dataset.busy; m.innerHTML = ""; }, 160); return; }
     // Show which option was tapped (outline + check) for a moment before moving on.
     const b = t.closest && t.closest("button");
@@ -827,23 +834,24 @@ function openEndShift() {
   stepUsed();
 }
 // Which truck the driver is using this shift (asked at clock-in; can be changed).
-function askTruck(then, title) {
+function askTruck(then, title, required) {
   const cur = DATA.run && DATA.run.truck;
   const btn = ([n, d], cls) => `<button class="btn ${cls} truckbtn${cur === n ? " sel" : ""}" data-pick-truck="${n}"><span class="tk-l1"><b>${n}</b> - ${esc(truckParts(d)[0])}</span>${truckParts(d)[1] ? `<span class="tk-l2">${esc(truckParts(d)[1])}</span>` : ""}${(UI.truckFull || {})[n] ? `<span class="tk-full">✓ Already filled${UI.truckFull[n].kind === "bags" && UI.truckFull[n].bags ? ` · ${UI.truckFull[n].bags} bags` : ""} · no need to log a fill-up</span>` : ""}</button>`;
   modal(`<h2>${title || "Which truck are you using?"}</h2>
     <div class="muted small" style="font-weight:700;margin-top:-4px">Plow / Salt Trucks</div><div class="trucklist">${SALT_TRUCKS.map(t => btn(t, "salt")).join("")}</div>
     <div class="muted small" style="font-weight:700">Shovel Trucks</div><div class="trucklist">${SHOVEL_TRUCKS.map(t => btn(t, "walk")).join("")}</div>
-    <button class="btn ghost block" data-pick-truck="none">No truck / other</button>
-    <button class="btn ghost block" id="cancel">${then ? "Cancel" : "Later"}</button>`, x => {
+    ${required ? `<div class="muted small" style="text-align:center">Pick the truck you're in to keep going.</div>` : `<button class="btn ghost block" id="cancel">Cancel</button>`}`, x => {
       const b = x.closest("[data-pick-truck]"); if (!b) return;
       document.getElementById("modal").innerHTML = "";
       const tr = b.dataset.pickTruck;
-      if (then) then(tr); else if (DATA.run) { send("run_truck", { id: DATA.run.id, truck: tr }); toast(tr !== "none" ? `Truck ${tr}` : "No truck"); }
-    });
+      if (then) then(tr); else if (DATA.run) { send("run_truck", { id: DATA.run.id, truck: tr }); toast(`Truck ${tr}`); }
+    }, required);
 }
+// Every shift needs a truck: if one got started without it (e.g. clocked in by logging a salting), ask until they pick.
+const noTruck = r => !r.truck || r.truck === "none";
 function maybeAskTruck() {
-  if (!AUTH || !DATA || !DATA.run || DATA.run.truck != null || UI.truckAsked === DATA.run.id) return;
-  setTimeout(() => { if (!DATA.run || DATA.run.truck != null || UI.truckAsked === DATA.run.id) return; const m = document.getElementById("modal"); if (m && m.innerHTML.trim()) { maybeAskTruck(); return; } UI.truckAsked = DATA.run.id; askTruck(); }, 600);
+  if (!AUTH || !DATA || !DATA.run || !noTruck(DATA.run) || UI.truckWait) return;
+  UI.truckWait = setTimeout(() => { UI.truckWait = null; if (!DATA || !DATA.run || !noTruck(DATA.run)) return; const m = document.getElementById("modal"); if (m && m.innerHTML.trim()) return; askTruck(null, "Which truck are you using?", true); }, 600);
 }
 // ---------- Owner: Trucks page ----------
 function loadTruckPage() { rpc("trucks", {}, "truck_flag").then(r => { UI.truckData = r || { runs: [], flags: [] }; if (UI.tab === "trucks") render(); }).catch(() => { if (!UI.truckData) toast("Couldn't load trucks. Check your connection."); }); }
@@ -1195,10 +1203,10 @@ app.addEventListener("click", ev => {
   { const ml = ev.target.closest("[data-maplink]"); if (ml) { window.open(ml.dataset.maplink, "_blank"); return; } }
   if (t.dataset && t.dataset.onclock) { openShiftLog(t.dataset.oncrew, t.dataset.onclock, false, () => document.getElementById("modal").innerHTML = ""); return; }
   if (t.id === "new-run") { UI.report = null; render(); return; }
-  if (t.id === "start-run") { if (DATA.run) return; askTruck(tr => { if (DATA.run) return; const id = uuid(); UI.truckAsked = id; send("start_run", { id, ts: nowIso() }); send("run_truck", { id, truck: tr }); startGps(); render(); toast("You're on the clock" + (tr !== "none" ? ` · truck ${tr}` : "")); }); return; }
+  if (t.id === "start-run") { if (DATA.run) return; askTruck(tr => { if (DATA.run) return; const id = uuid(); UI.truckAsked = id; send("start_run", { id, ts: nowIso() }); send("run_truck", { id, truck: tr }); startGps(); render(); toast(`You're on the clock · truck ${tr}`); }); return; }
   if (t.id === "pause-run") { openPause(); return; }
   if (t.id === "resume-run") { resumeShift(); return; }
-  if (t.id === "change-truck") { askTruck(null, "Switch truck"); return; }
+  if (t.id === "change-truck") { askTruck(null, noTruck(DATA.run || {}) ? "Which truck are you using?" : "Switch truck", noTruck(DATA.run || {})); return; }
   if (t.dataset.go) { setTimeout(() => { UI.tab = t.dataset.go; LS.set("tab", UI.tab); render(); toTop(); }, 140); return; }
   if (t.id === "save-spot") {
     const pos = UI.gps.pos; if (!pos) { toast("Waiting for GPS. Make sure location is allowed."); startGps(); return; }

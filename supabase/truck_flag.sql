@@ -52,7 +52,7 @@ begin
   elsif p_action = 'truck_full' then
     -- Trucks whose latest ahead-of-time fill came after the last shift that used them.
     return (select coalesce(jsonb_object_agg(f.truck, jsonb_build_object('id', f.id, 'crew', f.crew, 'kind', f.kind, 'bags', f.bags, 'yard', f.yard, 'ts', f.ts)), '{}')
-            from (select distinct on (truck) * from fills where truck is not null order by truck, ts desc) f
+            from (select distinct on (truck) * from fills where truck is not null and run_id is null order by truck, ts desc) f
             where not exists (select 1 from runs r where r.truck = f.truck and r.started > f.ts));
   elsif p_action = 'truck_fill' then
     if not v_owner then raise exception 'owner_only'; end if;
@@ -60,6 +60,10 @@ begin
       values ((d->>'id')::uuid, v_name, d->>'kind', nullif(d->>'bags','')::int, d->>'yard', null,
               coalesce((d->>'ts')::timestamptz, now()), left('Filled ahead · Truck ' || coalesce(d->>'truck',''), 500), left(d->>'truck', 60))
       on conflict (id) do nothing;
+  elsif p_action = 'run_fill_truck' then
+    -- Tag a fill-up / empty with the truck the driver is in.
+    update fills set truck = left(d->>'truck', 60)
+      where id = (d->>'id')::uuid and run_id is not null and (v_owner or lower(trim(crew)) = lower(v_name));
   elsif p_action = 'run_pause' then
     update runs set paused_at = coalesce((d->>'ts')::timestamptz, now())
       where id = (d->>'id')::uuid and ended is null and paused_at is null and (v_owner or lower(trim(crew)) = lower(v_name));
