@@ -25,7 +25,7 @@ begin
     delete from salt_entries where run_id = (p_data->>'id')::uuid;
     delete from fills where run_id = (p_data->>'id')::uuid;
     delete from runs where id = (p_data->>'id')::uuid;
-    return '{}'::jsonb;
+    return jsonb_build_object('removed', true);
   end if;
   if p_action = 'shift' then
     return (select jsonb_build_object(

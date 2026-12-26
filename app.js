@@ -703,7 +703,7 @@ async function openShiftLog(name, id, mine, backTo) {
           if (x.id === "sd-no") { show(); return; }
           if (x.id !== "sd-yes") return;
           x.disabled = true; x.textContent = "Removing…";
-          try { await rpc("delete_shift", { id: h.run.id }, "crew_history"); toast("Shift removed"); UI.ownerData = null; openCrewHistory(name); }
+          try { const res = await rpc("delete_shift", { id: h.run.id }, "crew_history"); if (!res || !res.removed) { toast("Removing shifts isn't turned on yet. Nothing was removed."); return; } toast("Shift removed"); UI.ownerData = null; openCrewHistory(name); }
           catch (e) { x.disabled = false; x.textContent = "Yes, remove shift"; toast("Couldn't remove. Check your signal and try again."); } });
       return; }
     const en = t.closest("[data-myentry]");
