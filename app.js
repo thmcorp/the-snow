@@ -244,6 +244,7 @@ function startGps() {
   UI.gps.status = "waiting";
   gpsWatch = navigator.geolocation.watchPosition(pos => {
     UI.gps.status = "on"; UI.gps.pos = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+    sendPos();
     let best = null, bd = Infinity;
     allProps().forEach(p => { if (p.lat == null) return; const dd = distM(pos.coords.latitude, pos.coords.longitude, p.lat, p.lng); if (dd < bd) { bd = dd; best = p; } });
     if (best && bd <= GPS_RADIUS_M) {
@@ -364,13 +365,43 @@ function viewRun() {
     ${fillCard()}${myLogCard()}`;
 }
 const dur = ms => { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60); return h ? `${h}h ${m % 60}m` : `${m}m`; };
+// While on the clock, share an approximate GPS fix with the owner about once a minute.
+function sendPos() {
+  const g = UI.gps.pos; if (!g || !AUTH || !DATA || !DATA.run || !UI.online) return;
+  const last = UI.posSent, now = Date.now();
+  if (last && now - last.t < 60e3 && distM(last.lat, last.lng, g.lat, g.lng) < 300) return;
+  if (last && now - last.t < 15e3) return;
+  UI.posSent = { t: now, lat: g.lat, lng: g.lng };
+  rpc("set", { session: AUTH.session, lat: +g.lat.toFixed(5), lng: +g.lng.toFixed(5), acc: Math.round(g.acc || 0) }, "crew_pos").catch(() => { UI.posSent = null; });
+}
+// Owner: street + town for a GPS fix, looked up on the owner's phone and cached.
+const GEO = {};
+function placeName(lat, lng) {
+  const k = lat.toFixed(3) + "," + lng.toFixed(3);
+  if (GEO[k] !== undefined) return GEO[k];
+  GEO[k] = null;
+  fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=17&lat=${lat}&lon=${lng}`).then(r => r.json()).then(j => {
+    const a = (j && j.address) || {}; const road = a.road || a.pedestrian || ""; const town = a.city || a.town || a.village || a.hamlet || a.suburb || "";
+    GEO[k] = [road, town].filter(Boolean).join(", ") || ""; if (UI.tab === "home") render();
+  }).catch(() => { GEO[k] = ""; });
+  return null;
+}
+function nearestProp(lat, lng) { let best = null, bd = Infinity; allProps().forEach(p => { if (p.lat == null) return; const d = distM(lat, lng, p.lat, p.lng); if (d < bd) { bd = d; best = p; } }); return best ? { p: best, d: bd } : null; }
 // Owner: where an on-the-clock driver is now, from their app's last check-in.
 function whereNow(crew) {
   const x = (DATA.sessions || []).filter(z => z.name && z.name.trim().toLowerCase() === crew.trim().toLowerCase() && !z.signed_out).sort((a, b) => (b.last_seen || "").localeCompare(a.last_seen || ""))[0];
   if (!x) return `<div class="small muted">Location: app not open</div>`;
   const ago = Date.now() - new Date(x.last_seen), stale = ago > 10 * 60e3;
-  const at = x.here && PROPS[x.here] ? `At <b>${esc(PROPS[x.here].addr)}</b>` : "Between stops";
-  return `<div class="small">📍 ${at}${stale ? ` <span class="muted">· last seen ${hm(x.last_seen)}</span>` : ""}</div>`;
+  let at = x.here && PROPS[x.here] ? `At <b>${esc(PROPS[x.here].addr)}</b>` : "Between stops", map = "";
+  if (x.lat != null && x.pos_at) {
+    const pAgo = Date.now() - new Date(x.pos_at), np = nearestProp(x.lat, x.lng), place = placeName(x.lat, x.lng);
+    const onSite = x.here && PROPS[x.here];
+    if (!onSite) at = place ? `Near <b>${esc(place)}</b>` : np ? `${(np.d / 1609).toFixed(1)} mi from <b>${esc(np.p.addr)}</b>` : "Location shared";
+    const fix = pAgo < 90e3 ? "just now" : pAgo < 3600e3 ? `${Math.round(pAgo / 60e3)} min ago` : `at ${hm(x.pos_at)}`;
+    at += ` <span class="muted">· ${fix}</span>`;
+    map = ` · <span class="maplink" role="link" data-maplink="https://maps.apple.com/?ll=${x.lat},${x.lng}&q=${encodeURIComponent(x.name)}">Map ›</span>`;
+  } else if (stale) at += ` <span class="muted">· last seen ${hm(x.last_seen)}</span>`;
+  return `<div class="small">📍 ${at}${map}</div>`;
 }
 function viewStart() {
   if (UI.report) return viewReport(UI.report);
@@ -666,7 +697,7 @@ function endShift(note) {
     fills: (DATA.fills || []).filter(f => new Date(f.ts) >= new Date(DATA.run.started) - 1000).sort((a, b) => a.ts.localeCompare(b.ts)),
     storm: DATA.storm ? DATA.storm.name : null, note: note || "",
     clears: DATA.storm ? (DATA.clears || []).filter(c => c.crew.trim().toLowerCase() === AUTH.name.trim().toLowerCase()).sort((a, b) => a.ts.localeCompare(b.ts)) : [] };
-  send("finish_run", { id: DATA.run.id, ts: nowIso() }); UI.here = null; LS.del("here"); UI.tab = "home"; LS.set("tab", "home"); render(); toTop();
+  send("finish_run", { id: DATA.run.id, ts: nowIso() }); if (AUTH) rpc("clear", { session: AUTH.session }, "crew_pos").catch(() => {}); UI.posSent = null; UI.here = null; LS.del("here"); UI.tab = "home"; LS.set("tab", "home"); render(); toTop();
 }
 function openEndShift() {
   if (!DATA.run) return;
@@ -973,6 +1004,7 @@ app.addEventListener("click", ev => {
   if (t.dataset.entry) { const e = DATA.entries.find(a => a.id === t.dataset.entry) || (UI.propSalt || []).find(a => a.id === t.dataset.entry && (a.crew || "").trim().toLowerCase() === AUTH.name.trim().toLowerCase()); if (e) openEdit(e, () => loadPropSalt(UI.here)); return; }
   if (t.id === "finish") { openEndShift(); return; }
   if (t.id === "my-today" && DATA.run) { openShiftLog(AUTH.name, DATA.run.id, true); return; }
+  { const ml = ev.target.closest("[data-maplink]"); if (ml) { window.open(ml.dataset.maplink, "_blank"); return; } }
   if (t.dataset && t.dataset.onclock) { openShiftLog(t.dataset.oncrew, t.dataset.onclock, false, () => document.getElementById("modal").innerHTML = ""); return; }
   if (t.id === "new-run") { UI.report = null; render(); return; }
   if (t.id === "start-run") { if (!DATA.run) send("start_run", { id: uuid(), ts: nowIso() }); startGps(); render(); toast("You're on the clock"); return; }
