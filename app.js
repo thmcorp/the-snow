@@ -125,7 +125,7 @@ async function refresh() {
   if (!AUTH) return;
   try {
     const st = await rpc("state", { session: AUTH.session, here: UI.here || null });
-    DATA = st; OUTBOX.forEach(applyLocal); LS.set("data", DATA);
+    DATA = st; OUTBOX.forEach(applyLocal); LS.set("data", DATA); sendPos();
     loadMaps(); loadPropSalt(UI.here);
     if (AUTH.role !== st.role) { AUTH.role = st.role; LS.set("auth", AUTH); }
     setOnline(true);
@@ -395,23 +395,25 @@ function shopPos() {
     .then(r => r.json()).then(j => { if (j && j[0]) { LS.set("shopPos", { lat: +j[0].lat, lng: +j[0].lon }); if (UI.tab === "home") render(); } }).catch(() => {}); }
   return null;
 }
-// Owner: where an on-the-clock driver is now, from their app's last check-in.
+// Where a driver actually is, from their phone's GPS only (never the property they picked or logged).
+function gpsWhere(x) {
+  if (!x || x.lat == null || !x.pos_at) return null;
+  const pAgo = Date.now() - new Date(x.pos_at), shop = shopPos(), np = nearestProp(x.lat, x.lng);
+  let at;
+  if (shop && distM(x.lat, x.lng, shop.lat, shop.lng) < 150) at = "At the <b>Shop</b>";
+  else if (np && np.d <= GPS_RADIUS_M * 1.5) at = `At <b>${esc(np.p.addr)}</b>`;
+  else { const place = placeName(x.lat, x.lng); at = place ? `Near <b>${esc(place)}</b>` : np ? `${(np.d / 1609).toFixed(1)} mi from <b>${esc(np.p.addr)}</b>` : "Location shared"; }
+  const fix = pAgo < 90e3 ? "just now" : pAgo < 3600e3 ? `${Math.round(pAgo / 60e3)} min ago` : `at ${hm(x.pos_at)}`;
+  return { text: at, fix, map: `https://maps.apple.com/?ll=${x.lat},${x.lng}&q=${encodeURIComponent(x.name)}` };
+}
+function crewSession(crew) { return (DATA.sessions || []).filter(z => z.name && z.name.trim().toLowerCase() === crew.trim().toLowerCase() && !z.signed_out).sort((a, b) => (b.last_seen || "").localeCompare(a.last_seen || ""))[0]; }
+// Owner: where an on-the-clock driver is now.
 function whereNow(crew) {
-  const x = (DATA.sessions || []).filter(z => z.name && z.name.trim().toLowerCase() === crew.trim().toLowerCase() && !z.signed_out).sort((a, b) => (b.last_seen || "").localeCompare(a.last_seen || ""))[0];
-  if (!x) return `<div class="small muted">Location: app not open</div>`;
-  const ago = Date.now() - new Date(x.last_seen), stale = ago > 10 * 60e3;
-  let at = x.here && PROPS[x.here] ? `At <b>${esc(PROPS[x.here].addr)}</b>` : "Between stops", map = "";
-  if (x.lat != null && x.pos_at) {
-    const pAgo = Date.now() - new Date(x.pos_at), np = nearestProp(x.lat, x.lng), place = placeName(x.lat, x.lng);
-    const onSite = x.here && PROPS[x.here];
-    const shop = shopPos(), atShop = shop && distM(x.lat, x.lng, shop.lat, shop.lng) < 150;
-    if (atShop) at = "At the <b>Shop</b>";
-    else if (!onSite) at = place ? `Near <b>${esc(place)}</b>` : np ? `${(np.d / 1609).toFixed(1)} mi from <b>${esc(np.p.addr)}</b>` : "Location shared";
-    const fix = pAgo < 90e3 ? "just now" : pAgo < 3600e3 ? `${Math.round(pAgo / 60e3)} min ago` : `at ${hm(x.pos_at)}`;
-    at += ` <span class="muted">· ${fix}</span>`;
-    map = ` · <span class="maplink" role="link" data-maplink="https://maps.apple.com/?ll=${x.lat},${x.lng}&q=${encodeURIComponent(x.name)}">Map ›</span>`;
-  } else if (stale) at += ` <span class="muted">· last seen ${hm(x.last_seen)}</span>`;
-  return `<div class="small">📍 ${at}${map}</div>`;
+  const x = crewSession(crew);
+  if (!x) return `<div class="small muted">📍 App not open</div>`;
+  const g = gpsWhere(x);
+  if (!g) return `<div class="small muted">📍 No GPS from their phone yet${Date.now() - new Date(x.last_seen) > 10 * 60e3 ? ` · last seen ${hm(x.last_seen)}` : ""}</div>`;
+  return `<div class="small">📍 ${g.text} <span class="muted">· ${g.fix}</span> · <span class="maplink" role="link" data-maplink="${g.map}">Map ›</span></div>`;
 }
 function viewStart() {
   if (UI.report) return viewReport(UI.report);
@@ -548,11 +550,11 @@ function viewCrew() {
     if (!cur || (live(x) && !live(cur)) || (live(x) === live(cur) && x.last_seen > cur.last_seen)) people[k] = x; });
   const list = Object.values(people).sort((a, b) => b.last_seen.localeCompare(a.last_seen));
   const on = list.filter(live), off = list.filter(x => !live(x)).slice(0, 20);
-  const row = x => { const run = runs.find(r => r.crew.trim().toLowerCase() === x.name.trim().toLowerCase()); const here = x.here && PROPS[x.here] ? PROPS[x.here].addr : null;
+  const row = x => { const run = runs.find(r => r.crew.trim().toLowerCase() === x.name.trim().toLowerCase()); const gw = gpsWhere(x), here = gw ? gw.text.replace(/<[^>]+>/g, '') : null;
     const isOn = live(x);
     return `<div class="runitem" data-crew="${esc(x.name)}" role="button" tabindex="0"><div style="min-width:0"><b>${esc(x.name)}</b>
       <div class="muted small">Signed in ${fmtWhen(x.signed_in)}${x.signed_out ? ` · signed out ${fmtWhen(x.signed_out)}` : ` · last seen ${fmtWhen(x.last_seen)}`}</div>
-      ${run && isOn ? `<div class="small" style="color:var(--ok);font-weight:600">On the clock · ${run.stops} stop${run.stops === 1 ? "" : "s"}${here ? ` · at ${esc(here)}` : ""}</div>` : ""}</div>
+      ${run && isOn ? `<div class="small" style="color:var(--ok);font-weight:600">On the clock · ${run.stops} stop${run.stops === 1 ? "" : "s"}${here ? ` · ${esc(here)}` : " · no GPS yet"}</div>` : ""}</div>
       <span class="chev">${isOn ? '<span class="dot"></span>' : ""}›</span></div>`; };
   const located = allProps().filter(p => p.lat != null).length;
   return `<section class="panel"><h2>Signed in now</h2><div class="muted small">${on.length} ${on.length === 1 ? "person" : "people"} signed in</div><div class="runs">${on.map(row).join("") || '<p class="muted">Nobody is signed in.</p>'}</div></section>
