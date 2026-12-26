@@ -8,8 +8,8 @@ const POLL_MS = 8000;
 const GPS_RADIUS_M = 120;
 const YARDS_BULK = ["Cranston", "Lincoln", "Providence"];
 // Plow / salt trucks with a salter (Tyler, 12-26). Shovel trucks (#5, #15) have no sander.
-const SHOVEL_TRUCKS = [["#5", "2017 Chevy 2500 · shovel"], ["#15", "2017 Ford F150 · shovel"]];
-const SALT_TRUCKS = [["#4", "2026 F550 · 3.0yd"], ["#11", "2019 F550 · 3.0yd"], ["#46", "2020 F550 · 3.0yd"], ["#6", "2019 F250 Ext Cab · 2.0yd"], ["#2", "2019 F250 Crew Cab · 1.5yd"]];
+const SHOVEL_TRUCKS = [["#5", "2017 Chevy 2500"], ["#15", "2017 Ford F150"]];
+const SALT_TRUCKS = [["#4", "2026 F550 (SNG) 3.0yd Salter"], ["#11", "2019 F550 (SNG) 3.0yd Salter"], ["#46", "2020 F550 (SNG) 3.0yd Salter"], ["#6", "2019 F250 (Extended Cab) 2.0yd Salter"], ["#2", "2019 F250 (Crew Cab) 1.5yd Salter"]];
 const YARDS_BAGS = ["Cranston", "Lincoln", "Providence", "EG"];
 
 // ---------- local storage helpers ----------
@@ -843,8 +843,8 @@ function truckStatus(n, salter) {
   let cls = "idle", st = "No shifts yet";
   if (live) { cls = "use"; st = `In use · ${esc(last.crew)} since ${hm(last.started)}`; }
   else if (salter && openFlag) { cls = "full"; st = `Has salt · not emptied (${esc(openFlag.note)})`; }
-  else if (last) { cls = salter ? "empty" : "idle"; st = salter ? "Empty" : "No salter"; }
-  else if (!salter) st = "No salter · no shifts yet";
+  else if (last && salter) { cls = "empty"; st = "Empty"; }
+  else if (last) { const lb = (last.fills || []).filter(x => x.kind === "left_bags").pop(); cls = lb ? "full" : "empty"; st = lb ? `Bags left on truck (${esc(lb.note || "?")})` : "Empty"; }
   const who = last ? `Last used by <b>${esc(last.crew)}</b> · ${md(last.started)} ${hm(last.started)}` : "";
   return { cls, st, who, runs, openFlag };
 }
@@ -859,7 +859,7 @@ function viewTrucks() {
 function openTruckPage(n) {
   const salter = SALT_TRUCKS.some(t => t[0] === n), info = (SALT_TRUCKS.concat(SHOVEL_TRUCKS).find(t => t[0] === n) || [n, ""])[1];
   const td = UI.truckData || { runs: [], flags: [] }, s = truckStatus(n, salter);
-  const rows = s.runs.slice(0, 25).map(r => `<div class="shiftrow" style="text-align:left"><div><b>${esc(r.crew)}</b> · ${md(r.started)} · ${hm(r.started)}–${r.ended ? hm(r.ended) : "now"}</div>${salter ? `<div class="small">${runOutcome(r, td.flags)}</div>` : ""}</div>`).join("");
+  const rows = s.runs.slice(0, 25).map(r => `<div class="shiftrow" style="text-align:left"><div><b>${esc(r.crew)}</b> · ${md(r.started)} · ${hm(r.started)}–${r.ended ? hm(r.ended) : "now"}</div><div class="small">${salter ? runOutcome(r, td.flags) : !r.ended ? "On the clock now" : (r.fills || []).some(x => x.kind === "left_bags") ? `${esc((r.fills || []).filter(x => x.kind === "left_bags").pop().note || "Bags")} left on truck` : "No bags left on truck"}</div></div>`).join("");
   modal(`<h2>Truck ${esc(n)}</h2><div class="muted small" style="margin-top:-8px">${esc(info)}</div>
     <div><span class="tstat ${s.cls}">${s.st}</span></div>
     ${s.openFlag ? `<button class="btn yes block" id="tp-empty">Mark emptied</button>` : ""}
