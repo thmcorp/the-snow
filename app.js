@@ -128,7 +128,7 @@ function loadPropSalt(pid) {
   rpc("recent", { prop_id: pid }, "prop_salt").then(l => { if (UI.here !== pid) return; const k = JSON.stringify(l || []);
     if (k !== JSON.stringify(UI.propSalt || [])) { UI.propSalt = l || []; UI.propSaltFor = pid; render(); } }).catch(() => {});
 }
-function loadTruckFull() { rpc("truck_full", {}, "truck_flag").then(m => { m = m && !Array.isArray(m) ? m : {}; const k = JSON.stringify(m); if (k !== JSON.stringify(UI.truckFull || {})) { UI.truckFull = m; render(); } }).catch(() => {}); }
+function loadTruckFull() { rpc("truck_full", {}, "truck_flag").then(m => { m = m && !Array.isArray(m) ? m : {}; UI.fullReady = true; const k = JSON.stringify(m); if (k !== JSON.stringify(UI.truckFull || {})) { UI.truckFull = m; render(); } }).catch(() => {}); }
 function loadTrucks() { loadTruckFull(); if (AUTH && AUTH.role === "owner") rpc("run_trucks", {}, "truck_flag").then(m => { m = m || {}; const k = JSON.stringify(m); if (k !== JSON.stringify(UI.runTrucks || {})) { UI.runTrucks = m; render(); } }).catch(() => {});
   loadTrucks2(); }
 function loadTrucks2() { rpc("truck_list", {}, "truck_flag").then(l => { l = l || []; OUTBOX.filter(i => i.action.startsWith("truck_")).forEach(i => { if (i.action === "truck_add") { if (!l.some(t => t.id === i.data.id)) l.push({ ...i.data, crew: i.data.crew || AUTH.name }); } else l = l.filter(t => t.id !== i.data.id); });
@@ -872,7 +872,7 @@ function openTruckPage(n) {
   modal(`<h2>${esc(n)} - ${esc(truckParts(info)[0])}</h2>${truckParts(info)[1] ? `<div class="small" style="margin-top:-8px;font-weight:800">${esc(truckParts(info)[1])}</div>` : ""}
     <div><span class="tstat ${s.cls}">${s.st}</span></div>
     ${s.openFlag ? `<button class="btn ghost block" id="tp-empty">Paused shift details</button>` : ""}
-    ${(UI.truckFull || {})[n] ? `<button class="btn ghost block" id="tp-unfill">Undo "full" (remove that fill-up)</button>` : `<button class="btn ${salter ? "salt" : "walk"} block" id="tp-fill">Mark full (I filled it)</button>`}
+    ${(UI.truckFull || {})[n] ? `<button class="btn ghost block" id="tp-unfill">Undo "full" (remove that fill-up)</button>` : UI.fullReady ? `<button class="btn ${salter ? "salt" : "walk"} block" id="tp-fill">Mark full (I filled it)</button>` : ""}
     <h3 style="margin:4px 0 0">Recent shifts</h3>
     ${rows ? `<div class="shiftlist">${rows}</div>` : `<p class="muted" style="margin:0">Nobody has picked this truck at clock-in yet.</p>`}
     <button class="btn ghost block" id="cancel">Close</button>`, x => {
