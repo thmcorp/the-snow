@@ -331,3 +331,4 @@ button.truckcard{display:block;width:100%;text-align:left;background:var(--surfa
 .tstat.paused{background:#ef6c00;color:#fff}
 .truckcard .salter{font-weight:800;color:inherit}
 .truckbtn .tk-full{margin-top:4px;font-size:13px;font-weight:800;background:#fff;color:#2e7d32;border-radius:999px;padding:2px 8px}
+.arrive.shift.compact .cc-btns .cc-btn,.arrive.shift.compact .cc-btns .cc-pause{min-width:116px;min-height:56px;font-size:20px;border-radius:12px;padding:6px 10px}
