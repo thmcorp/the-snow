@@ -310,3 +310,11 @@ body.signin .tagline{color:#fff}
 button.onclock-row{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
 
 .maplink{color:var(--accent);font-weight:700;text-decoration:underline}
+
+.trucklist{display:grid;gap:10px}
+.truckbtn{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;font-size:20px}
+.truckbtn span{font-size:14px;font-weight:600;opacity:.9}
+button.truckflag{display:block;width:100%;text-align:left;background:#c62828;color:#fff;border:0;border-radius:14px;padding:14px 16px;margin-bottom:14px;font:inherit;cursor:pointer}
+.truckflag .tf-h{font-family:var(--display);font-weight:800;font-size:22px;line-height:1.15}
+.truckflag .tf-go{margin-top:8px;display:inline-block;background:#fff;color:#c62828;font-weight:800;border-radius:10px;padding:6px 12px}
+.truckbtn.sel{outline:3px solid var(--accent);outline-offset:2px}

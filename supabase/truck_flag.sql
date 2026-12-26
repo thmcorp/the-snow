@@ -1,0 +1,63 @@
+-- Trucks taken home with salt still in the sander. The driver can clock out;
+-- the truck stays flagged until someone logs it emptied.
+create table if not exists truck_flags (
+  id uuid primary key,
+  truck text not null,
+  crew text not null,
+  note text not null default '',
+  run_id uuid,
+  ts timestamptz not null default now(),
+  cleared_at timestamptz,
+  cleared_by text,
+  empty_fill uuid
+);
+alter table truck_flags enable row level security;
+-- Truck the driver picked at clock-in.
+alter table runs add column if not exists truck text;
+
+create or replace function truck_flag(p_name text, p_pin text, p_action text, p_data jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  s settings;
+  v_name text := trim(coalesce(p_name, ''));
+  d jsonb := coalesce(p_data, '{}'::jsonb);
+  v_owner boolean;
+begin
+  select * into s from settings where id = 1;
+  if s is null or p_pin is null then raise exception 'bad_pin'; end if;
+  v_owner := crypt(p_pin, s.owner_pin) = s.owner_pin;
+  if not (v_owner or crypt(p_pin, s.crew_pin) = s.crew_pin) then raise exception 'bad_pin'; end if;
+  if v_name = '' then raise exception 'name_required'; end if;
+
+  if p_action = 'truck_list' then
+    return (select coalesce(jsonb_agg(to_jsonb(t) order by t.ts), '[]') from truck_flags t
+            where t.cleared_at is null and (v_owner or lower(trim(t.crew)) = lower(v_name)));
+  elsif p_action = 'run_trucks' then
+    if not v_owner then raise exception 'owner_only'; end if;
+    return (select coalesce(jsonb_object_agg(r.id::text, r.truck), '{}') from runs r
+            where r.ended is null and r.truck is not null and r.started > now() - interval '24 hours');
+  elsif p_action = 'run_truck' then
+    update runs set truck = nullif(left(coalesce(d->>'truck',''), 60), '')
+      where id = (d->>'id')::uuid and (v_owner or lower(trim(crew)) = lower(v_name));
+  elsif p_action = 'truck_add' then
+    insert into truck_flags(id, truck, crew, note, run_id, ts)
+      values ((d->>'id')::uuid, left(d->>'truck', 60), v_name, left(coalesce(d->>'note',''), 500),
+              nullif(d->>'run_id','')::uuid, coalesce((d->>'ts')::timestamptz, now()))
+      on conflict (id) do nothing;
+  elsif p_action = 'truck_clear' then
+    update truck_flags set cleared_at = coalesce((d->>'ts')::timestamptz, now()), cleared_by = v_name,
+                           empty_fill = nullif(d->>'fill_id','')::uuid
+      where id = (d->>'id')::uuid and cleared_at is null and (v_owner or lower(trim(crew)) = lower(v_name));
+  else
+    raise exception 'bad_action';
+  end if;
+  return '{}'::jsonb;
+end;
+$$;
+
+revoke all on function truck_flag(text, text, text, jsonb) from public;
+grant execute on function truck_flag(text, text, text, jsonb) to anon, authenticated;
