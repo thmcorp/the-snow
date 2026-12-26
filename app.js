@@ -205,7 +205,7 @@ function logDataTable(rows) {
 // Full-screen sheet preview: whole sheet fits the screen (pinch to zoom), tap a row to mark your place.
 function openSheetView(which) {
   const od = UI.ownerData; if (!od) return;
-  const title = { main: "Salt log", fills: "Salt fill-ups", notes: "Shift notes", data: "Log data" }[which];
+  const title = { main: "Salt log", fills: "Salt Fill-Up / Empty", notes: "Shift notes", data: "Log data" }[which];
   const empty = `<p class="muted" style="margin:8px">Nothing here yet.</p>`;
   const html = which === "main" ? tableHTML(od.entries)
     : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Filled with</th></tr></thead><tbody>${[...od.fills].reverse().map(x => `<tr><td class="t">${md(x.ts)} ${hm(x.ts)}</td><td><b>${esc(x.crew)}</b></td><td>${esc(fillWord(x))}</td></tr>`).join("")}</tbody></table></div>` : empty)
@@ -246,7 +246,7 @@ function exportXlsx(od) {
   const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 60 }, { wch: 2 }, { wch: 70 }, { wch: 55 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Main log");
   const fl = [["Date", "Time", "Driver", "Filled with", "Bags", "Yard", "Notes"], ...od.fills.map(x => [md(x.ts), hm(x.ts), x.crew, x.kind === "bulk" ? "Sander" : x.kind === "bags" ? "Bags" : x.kind === "empty_bulk" ? "Emptied sander" : x.kind === "empty_bags" ? "Emptied bags" : x.kind === "left_bulk" ? "Left on truck (sander)" : "Left on truck (bags)", x.bags || "", x.yard || "", x.note || ""])];
-  const ws3 = XLSX.utils.aoa_to_sheet(fl); ws3["!cols"] = [{ wch: 7 }, { wch: 6 }, { wch: 14 }, { wch: 11 }, { wch: 6 }, { wch: 12 }]; XLSX.utils.book_append_sheet(wb, ws3, "Salt fill-ups");
+  const ws3 = XLSX.utils.aoa_to_sheet(fl); ws3["!cols"] = [{ wch: 7 }, { wch: 6 }, { wch: 14 }, { wch: 11 }, { wch: 6 }, { wch: 12 }]; XLSX.utils.book_append_sheet(wb, ws3, "Salt Fill-Up - Empty");
   const det = [["Date", "Time", "Driver", "Type", "Property", "Area", "Detail"], ...dataRows(od).map(r => [md(r.ts), hm(r.ts), r.crew, r.type, PROPS[r.prop] ? PROPS[r.prop].label : r.prop, areaWord(r), r.detail])];
   const ws2 = XLSX.utils.aoa_to_sheet(det); ws2["!cols"] = [{ wch: 7 }, { wch: 6 }, { wch: 14 }, { wch: 10 }, { wch: 60 }, { wch: 12 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws2, "Log data");
   XLSX.writeFile(wb, rangeName(od) + ".xlsx");
@@ -300,7 +300,7 @@ function fillCard() {
   return `<section class="arrive fillcard"><div class="gps fillhead">Salt fill-up</div>
     <div class="muted small" style="font-weight:600">Tap when you load the truck.</div>
     <div class="acts"><button class="btn salt huge" data-fill="bulk">Sander</button><button class="btn walk huge" data-fill="bags">Bags</button></div>
-    ${mine.length ? `<div class="muted small" style="font-weight:600">Fill-ups this shift (tap to fix)</div>${twoCol(...[x => /bulk/.test(x.kind), x => !/bulk/.test(x.kind)].map(f => mine.filter(f).map(x => `<button class="entry${emptyCls(x)}" data-fillfix="${x.id}">${esc(fillLabel(fillWord(x).replace(/^(Sander|Bags)/, m => m + " · " + hm(x.ts))))}</button>`)))}` : ""}
+    ${mine.length ? `<div class="muted small" style="font-weight:600">Fill-ups / empties this shift (tap to fix)</div>${twoCol(...[x => /bulk/.test(x.kind), x => !/bulk/.test(x.kind)].map(f => mine.filter(f).map(x => `<button class="entry${emptyCls(x)}" data-fillfix="${x.id}">${esc(fillLabel(fillWord(x).replace(/^(Sander|Bags)/, m => m + " · " + hm(x.ts))))}</button>`)))}` : ""}
   </section>`;
 }
 // Directions always use the typed street address (never the saved GPS pin), per Tyler 12-26.
@@ -485,7 +485,7 @@ function viewReport(r) {
       ${r.storm ? (() => { const g = []; (r.clears || []).forEach(c => { let x = g.find(y => y.id === c.prop_id); if (!x) g.push(x = { id: c.prop_id, items: [] }); x.items.push(c); });
         return `<h3 style="margin:14px 0 6px">Clearing · ${esc(r.storm)}</h3>` + (g.length ? `<div class="sumlist">${g.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.pass ? " passchip" : c.note ? " badchip" : ""}">${clearWord(c.part)} · ${c.pass ? "pass made" : c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : `<p class="muted" style="margin:0">Nothing checked off.</p>`); })() : ""}
       ${r.note ? `<h3 style="margin:14px 0 6px">Your notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.note)}</p>` : ""}
-      ${(r.fills || []).length ? `<h3 style="margin:14px 0 6px">Salt fill-ups</h3><div class="logged">${r.fills.map(f => `<button class="entry${emptyCls(f)}" data-rfill="${f.id}">${esc(fillLabel(fillWord(f)))}</button>`).join("")}</div>` : ""}
+      ${(r.fills || []).length ? `<h3 style="margin:14px 0 6px">Salt Fill-Up / Empty</h3><div class="logged">${r.fills.map(f => `<button class="entry${emptyCls(f)}" data-rfill="${f.id}">${esc(fillLabel(fillWord(f)))}</button>`).join("")}</div>` : ""}
     </section>`;
 }
 function pastStorms() {
@@ -536,7 +536,7 @@ function viewLogs() {
     </section>
     <div class="logtiles">
       ${logTile("main", "Salt log", `${od.entries.length} salt entr${od.entries.length === 1 ? "y" : "ies"}`, "")}
-      ${logTile("fills", "Salt fill-ups", `${od.fills.length} fill-up${od.fills.length === 1 ? "" : "s"}`, "")}
+      ${logTile("fills", "Salt Fill-Up / Empty", `${od.fills.length} entr${od.fills.length === 1 ? "y" : "ies"}`, "")}
       ${logTile("notes", "Shift notes", `${(od.notes || []).length} note${(od.notes || []).length === 1 ? "" : "s"}`, "")}
       ${logTile("data", "Log data", `${rows.length} entr${rows.length === 1 ? "y" : "ies"} · salt, clearing, notes`, "")}
     </div>`;
@@ -665,7 +665,7 @@ async function openShiftLog(name, id, mine, backTo) {
     const edit = mine || AUTH.role === "owner", tag = edit ? "button" : "span";
     const salt = g.length ? `<div class="sumlist">${g.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div>${twoCol(...["drives", "walks"].map(a => x.items.filter(e => (e.area === "drives") === (a === "drives")).map(e => `<${tag} class="entry"${edit ? ` data-myentry="${e.id}"` : ""}>${e.area === "drives" ? "Parking Lot(s)" : "Walks"} · ${hm(e.ts)} · ${amtWord(e.amt)}${e.note ? " · " + esc(e.note) : ""}</${tag}>`)), PROPS[x.id] && !PROPS[x.id].walks)}</div>`).join("")}</div>` : `<p class="muted" style="margin:0">No salting logged.</p>`;
     const clr = cg.length ? `<h3 style="margin:6px 0 0">Clearing</h3><div class="sumlist">${cg.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.pass ? " passchip" : c.note ? " badchip" : ""}">${clearWord(c.part)} · ${hm(c.ts)} · ${c.pass ? "pass made" : c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : "";
-    const fl = (h.fills || []).length ? `<h3 style="margin:6px 0 0">Salt fill-ups</h3>${twoCol(...[f => /bulk/.test(f.kind), f => !/bulk/.test(f.kind)].map(k => h.fills.filter(k).map(f => `<${tag} class="entry${edit ? emptyCls(f) : ""}"${edit ? ` data-myfill="${f.id}"` : ""}>${esc((edit ? fillLabel : w => w)(fillWord(f).replace(/^(Sander|Bags)/, m => m + " · " + hm(f.ts))))}</${tag}>`)))}` : "";
+    const fl = (h.fills || []).length ? `<h3 style="margin:6px 0 0">Salt Fill-Up / Empty</h3>${twoCol(...[f => /bulk/.test(f.kind), f => !/bulk/.test(f.kind)].map(k => h.fills.filter(k).map(f => `<${tag} class="entry${edit ? emptyCls(f) : ""}"${edit ? ` data-myfill="${f.id}"` : ""}>${esc((edit ? fillLabel : w => w)(fillWord(f).replace(/^(Sander|Bags)/, m => m + " · " + hm(f.ts))))}</${tag}>`)))}` : "";
     const nt = r.note ? `<h3 style="margin:6px 0 0">Shift notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.note)}</p>` : "";
     modal(`<h2>${mine ? "Shift log" : esc(name)}</h2><div class="muted small" style="margin-top:-8px"><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : "on now"} · ${dur(workMs(r))} worked${pausedSec(r) > 59 ? ` · paused ${dur(pausedSec(r) * 1000)}` : ""}${r.truck && r.truck !== "none" ? ` · Truck ${esc(r.truck)}` : ""}</div>
       ${edit ? `<div class="muted small">Tap an entry or fill-up to fix it.</div>` : ""}${!mine && AUTH.role === "owner" ? `<button class="btn ghost" id="shift-edit">Edit clock in / out &amp; shift note</button>` : ""}
