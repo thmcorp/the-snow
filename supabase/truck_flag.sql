@@ -57,9 +57,6 @@ begin
       values ((d->>'id')::uuid, v_name, d->>'kind', nullif(d->>'bags','')::int, d->>'yard', null,
               coalesce((d->>'ts')::timestamptz, now()), left('Filled ahead · Truck ' || coalesce(d->>'truck',''), 500), left(d->>'truck', 60))
       on conflict (id) do nothing;
-  elsif p_action = 'truck_unfill' then
-    if not v_owner then raise exception 'owner_only'; end if;
-    delete from fills where id = (d->>'id')::uuid and truck is not null;
   elsif p_action = 'run_trucks' then
     if not v_owner then raise exception 'owner_only'; end if;
     return (select coalesce(jsonb_object_agg(r.id::text, r.truck), '{}') from runs r

@@ -877,7 +877,7 @@ function openTruckPage(n) {
     ${rows ? `<div class="shiftlist">${rows}</div>` : `<p class="muted" style="margin:0">Nobody has picked this truck at clock-in yet.</p>`}
     <button class="btn ghost block" id="cancel">Close</button>`, x => {
       if (x.id === "tp-fill") { markFull(n, salter); return; }
-      if (x.id === "tp-unfill") { const fu = UI.truckFull[n]; rpc("truck_unfill", { id: fu.id }, "truck_flag").then(() => { delete UI.truckFull[n]; toast(`Truck ${n} fill-up removed`); document.getElementById("modal").innerHTML = ""; render(); loadTruckFull(); }).catch(e => toast(e.code === "network" ? "No connection. Try again." : "Couldn't undo (" + e.code + ")")); return; }
+      if (x.id === "tp-unfill") { const fu = UI.truckFull[n]; rpc("fill_delete", { id: fu.id }).then(() => { delete UI.truckFull[n]; toast(`Truck ${n} fill-up removed`); document.getElementById("modal").innerHTML = ""; render(); loadTruckFull(); }).catch(e => toast(e.code === "network" ? "No connection. Try again." : "Couldn't undo (" + e.code + ")")); return; }
       if (x.id === "tp-empty" && s.openFlag) { const f = (UI.trucks || []).find(t => t.id === s.openFlag.id) || s.openFlag; openPausedOwner(f); }
     });
 }
