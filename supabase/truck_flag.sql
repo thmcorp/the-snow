@@ -14,6 +14,9 @@ create table if not exists truck_flags (
 alter table truck_flags enable row level security;
 -- Fill-ups done ahead of time for a specific truck (owner "Mark full").
 alter table fills add column if not exists truck text;
+-- Paused shifts: the shift stays open; paused_sec is time off the clock (left out of hours).
+alter table runs add column if not exists paused_at timestamptz;
+alter table runs add column if not exists paused_sec integer not null default 0;
 -- Truck the driver picked at clock-in.
 alter table runs add column if not exists truck text;
 
@@ -57,6 +60,19 @@ begin
       values ((d->>'id')::uuid, v_name, d->>'kind', nullif(d->>'bags','')::int, d->>'yard', null,
               coalesce((d->>'ts')::timestamptz, now()), left('Filled ahead · Truck ' || coalesce(d->>'truck',''), 500), left(d->>'truck', 60))
       on conflict (id) do nothing;
+  elsif p_action = 'run_pause' then
+    update runs set paused_at = coalesce((d->>'ts')::timestamptz, now())
+      where id = (d->>'id')::uuid and ended is null and paused_at is null and (v_owner or lower(trim(crew)) = lower(v_name));
+  elsif p_action = 'run_resume' then
+    update runs set paused_sec = paused_sec + greatest(0, extract(epoch from (coalesce((d->>'ts')::timestamptz, now()) - paused_at)))::int, paused_at = null
+      where id = (d->>'id')::uuid and paused_at is not null and (v_owner or lower(trim(crew)) = lower(v_name));
+  elsif p_action = 'run_info' then
+    if not v_owner then raise exception 'owner_only'; end if;
+    return (select coalesce(jsonb_object_agg(r.id::text, jsonb_build_object('truck', r.truck, 'paused_at', r.paused_at, 'paused_sec', r.paused_sec)), '{}') from runs r
+            where r.ended is null and r.started > now() - interval '7 days');
+  elsif p_action = 'paused_secs' then
+    return (select coalesce(jsonb_object_agg(r.id::text, r.paused_sec), '{}') from runs r
+            where r.paused_sec > 0 and r.id::text in (select jsonb_array_elements_text(coalesce(d->'ids', '[]'::jsonb))));
   elsif p_action = 'run_trucks' then
     if not v_owner then raise exception 'owner_only'; end if;
     return (select coalesce(jsonb_object_agg(r.id::text, r.truck), '{}') from runs r

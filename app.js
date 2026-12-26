@@ -96,12 +96,15 @@ function applyLocal(item) {
         DATA.clears.push(x); } }
       break;
     case "storm_end": DATA.storm = null; DATA.clears = []; break;
+    case "run_pause": if (DATA.run && DATA.run.id === d.id && !DATA.run.paused_at) DATA.run.paused_at = d.ts; break;
+    case "run_resume": if (DATA.run && DATA.run.id === d.id && DATA.run.paused_at) { DATA.run.paused_sec = (DATA.run.paused_sec || 0) + Math.max(0, Math.round((new Date(d.ts) - new Date(DATA.run.paused_at)) / 1000)); DATA.run.paused_at = null; } break;
     case "run_truck": if (DATA.run && DATA.run.id === d.id) DATA.run.truck = d.truck || null; break;
     case "truck_add": UI.trucks = (UI.trucks || []).filter(t => t.id !== d.id).concat([{ ...d, crew: d.crew || AUTH.name }]); LS.set("trucks", UI.trucks); break;
     case "truck_clear": UI.trucks = (UI.trucks || []).filter(t => t.id !== d.id); LS.set("trucks", UI.trucks); break;
   }
 }
 function send(action, data) {
+  if (DATA && DATA.run && DATA.run.paused_at && ["salt", "fill", "clear", "empty"].includes(action)) resumeShift(true);
   const item = { action, data: { ...data } };
   OUTBOX.push(item); LS.set("outbox", OUTBOX);
   applyLocal(item); LS.set("data", DATA);
@@ -112,7 +115,7 @@ async function flush() {
   try {
     while (OUTBOX.length) {
       const item = OUTBOX[0];
-      try { await rpc(item.action, item.data, item.action === "empty" ? "log_empty" : (item.action.startsWith("truck_") || item.action === "run_truck") ? "truck_flag" : item.action === "shift_note" ? "shift_note" : item.action === "fill_edit" ? "fill_edit" : undefined); setOnline(true); }
+      try { await rpc(item.action, item.data, item.action === "empty" ? "log_empty" : (item.action.startsWith("truck_") || item.action.startsWith("run_")) ? "truck_flag" : item.action === "shift_note" ? "shift_note" : item.action === "fill_edit" ? "fill_edit" : undefined); setOnline(true); }
       catch (e) {
         if (e.code === "network" || e.code === "config" || (e.status && e.status >= 500)) { setOnline(false); break; }
         if (e.code === "bad_pin") { signOutLocal("Your PIN changed. Sign in again."); break; }
@@ -129,7 +132,7 @@ function loadPropSalt(pid) {
     if (k !== JSON.stringify(UI.propSalt || [])) { UI.propSalt = l || []; UI.propSaltFor = pid; render(); } }).catch(() => {});
 }
 function loadTruckFull() { rpc("truck_full", {}, "truck_flag").then(m => { m = m && !Array.isArray(m) ? m : {}; UI.fullReady = true; const k = JSON.stringify(m); if (k !== JSON.stringify(UI.truckFull || {})) { UI.truckFull = m; render(); } }).catch(() => {}); }
-function loadTrucks() { loadTruckFull(); if (AUTH && AUTH.role === "owner") rpc("run_trucks", {}, "truck_flag").then(m => { m = m || {}; const k = JSON.stringify(m); if (k !== JSON.stringify(UI.runTrucks || {})) { UI.runTrucks = m; render(); } }).catch(() => {});
+function loadTrucks() { loadTruckFull(); if (AUTH && AUTH.role === "owner") rpc("run_info", {}, "truck_flag").then(m => { m = m && !Array.isArray(m) ? m : {}; const k = JSON.stringify(m); if (k !== JSON.stringify(UI.runInfo || {})) { UI.runInfo = m; UI.runTrucks = Object.fromEntries(Object.entries(m).filter(([, v]) => v.truck).map(([k2, v]) => [k2, v.truck])); render(); } }).catch(() => {});
   loadTrucks2(); }
 function loadTrucks2() { rpc("truck_list", {}, "truck_flag").then(l => { l = l || []; OUTBOX.filter(i => i.action.startsWith("truck_")).forEach(i => { if (i.action === "truck_add") { if (!l.some(t => t.id === i.data.id)) l.push({ ...i.data, crew: i.data.crew || AUTH.name }); } else l = l.filter(t => t.id !== i.data.id); });
   const k = JSON.stringify(l); if (k !== JSON.stringify(UI.trucks || [])) { UI.trucks = l; LS.set("trucks", l); render(); } }).catch(() => {}); }
@@ -335,9 +338,14 @@ function openMaps(pid) {
   const p = PROPS[pid]; if (!p) return;
   modal(`<h2>Directions</h2><div style="font-weight:600;margin-top:-8px">${esc(p.addr)}</div><div class="gogrid">${mapsBtns(p)}</div><button class="btn ghost block" id="cancel">Cancel</button>`, (t, close) => { if (t.closest("a")) setTimeout(close, 300); });
 }
+// Time actually worked on a shift: paused time is left out.
+function pausedSec(r) { return r ? (r.paused_sec != null ? r.paused_sec : (UI.pausedSecs || {})[r.id] || 0) : 0; }
+function workMs(r) { const end = r.ended ? new Date(r.ended) : r.paused_at ? new Date(r.paused_at) : Date.now(); return Math.max(0, end - new Date(r.started) - pausedSec(r) * 1000); }
+function workSince(r) { return new Date(new Date(r.started).getTime() + pausedSec(r) * 1000).toISOString(); }
+function loadPausedSecs(ids) { ids = (ids || []).filter(Boolean); if (!ids.length) return; rpc("paused_secs", { ids }, "truck_flag").then(m => { m = m && !Array.isArray(m) ? m : {}; const k = JSON.stringify(m); UI.pausedSecs = { ...(UI.pausedSecs || {}), ...m }; if (Object.keys(m).length) render(); }).catch(() => {}); }
 function clockBar() {
   const run = DATA && DATA.run; if (!run) return "";
-  return `<section class="panel clockbar"><div><h2 style="margin:0">${esc(run.crew)}</h2><div class="muted small">Clocked in ${fmtWhen(run.started)}</div></div><div class="clock-sm elapsed" data-since="${esc(run.started)}">${dur(Date.now() - new Date(run.started))}</div></section>`;
+  return `<section class="panel clockbar"><div><h2 style="margin:0">${esc(run.crew)}</h2><div class="muted small">Clocked in ${fmtWhen(run.started)}</div></div><div class="clock-sm ${run.paused_at ? "" : "elapsed"}" data-since="${esc(workSince(run))}">${run.paused_at ? "Paused" : dur(workMs(run))}</div></section>`;
 }
 function myLogCard() {
   const mine = (DATA.run && DATA.entries) || []; if (!mine.length) return "";
@@ -381,7 +389,7 @@ function viewRun() {
 const dur = ms => { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60); return h ? `${h}h ${m % 60}m` : `${m}m`; };
 // While on the clock, share an approximate GPS fix with the owner about once a minute.
 function sendPos() {
-  const g = UI.gps.pos; if (!g || !AUTH || !DATA || !DATA.run || !UI.online) return;
+  const g = UI.gps.pos; if (!g || !AUTH || !DATA || !DATA.run || DATA.run.paused_at || !UI.online) return;
   const last = UI.posSent, now = Date.now();
   if (last && now - last.t < 60e3 && distM(last.lat, last.lng, g.lat, g.lng) < 300) return;
   if (last && now - last.t < 15e3) return;
@@ -432,16 +440,18 @@ function whereNow(crew) {
 function viewStart() {
   if (UI.report) return viewReport(UI.report);
   const run = DATA.run, owner = AUTH.role === "owner";
-  const mine = DATA.entries || [], stops = new Set(mine.map(a => a.prop_id)).size, paused = !run && myPaused();
-  const shift = run
+  const mine = DATA.entries || [], stops = new Set(mine.map(a => a.prop_id)).size, paused = run && run.paused_at ? run : null;
+  const pzFlag = paused && (UI.trucks || []).find(f => f.run_id === run.id);
+  const shift = paused ? `<section class="arrive waiting shift compact paused"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot off"></span>Shift paused</div>
+        <div class="clock">${dur(workMs(run))}</div>
+        <div class="muted small">${run.truck && run.truck !== "none" ? `<b>Truck ${esc(run.truck)}</b> · ` : ""}paused ${hm(run.paused_at)}${pzFlag && pzFlag.note ? ` · salt: ${esc(pzFlag.note)}` : ""}</div>
+        <button class="linkbtn mylog-link" id="my-today">View my log ›</button></div>
+        <div class="cc-btns"><button class="btn yes cc-btn" id="resume-run">Resume</button><button class="btn bad cc-pause" id="finish">End</button></div></section>`
+    : run
     ? `<section class="arrive shift compact"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot"></span>On the clock</div>
-        <div class="clock elapsed" data-since="${esc(run.started)}">${dur(Date.now() - new Date(run.started))}</div>
+        <div class="clock elapsed" data-since="${esc(workSince(run))}">${dur(workMs(run))}</div>
         <div class="muted small">Clocked in ${fmtWhen(run.started)}</div><div class="muted small"><b>${run.truck && run.truck !== "none" ? `Truck ${esc(run.truck)}` : run.truck === "none" ? "No truck" : "No truck picked"}</b> · <button class="linkbtn mylog-link" id="change-truck" style="display:inline">${run.truck ? "change" : "pick"}</button></div><button class="linkbtn mylog-link" id="my-today">View my log ›</button></div>
         <div class="cc-btns"><button class="btn bad cc-btn" id="finish">End</button><button class="btn walk cc-pause" id="pause-run">Pause</button></div></section>`
-    : paused ? `<section class="arrive waiting shift compact paused"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot off"></span>Shift paused</div>
-        <div class="muted small"><b>Truck ${esc(paused.truck)}</b> · paused ${hm(paused.ts)}${paused.note ? ` · salt: ${esc(paused.note)}` : ""}</div>
-        <div class="muted small">Tap Resume when you head back out.</div></div>
-        <button class="btn yes cc-btn" id="resume-run">Resume</button></section>`
     : `<section class="arrive waiting shift compact"><div class="cc-text"><div class="hi">Hi, ${esc(AUTH.name)}</div><div class="gps"><span class="dot off"></span>Off the clock</div>
         <div class="muted small">Tap Start when you get in the truck.</div></div>
         <button class="btn yes cc-btn" id="start-run">Start</button></section>`;
@@ -454,7 +464,7 @@ function viewStart() {
   const tiles = `<div class="tiles">
     <button class="tile salt-tile" data-go="run"><span class="tile-h">Salt</span><span class="muted small">${run ? `${stops} stop${stops === 1 ? "" : "s"} salted` : "Log Salt Applications"}</span></button>
     <button class="tile clear-tile" data-go="clear"><span class="tile-h">Clearing</span>${storm}</button></div>`;
-  const out = owner && (DATA.active_runs || []).length ? `<section class="panel"><h2>On the clock now</h2><div class="muted small">Tap a name to see their stops and fix entries.</div><div class="shiftlist">${DATA.active_runs.map(r => `<button class="shiftrow onclock-row" data-onclock="${esc(r.id)}" data-oncrew="${esc(r.crew)}"><div><b>${esc(r.crew)}</b>${(UI.runTrucks || {})[r.id] && UI.runTrucks[r.id] !== "none" ? ` · Truck ${esc(UI.runTrucks[r.id])}` : ""} · ${dur(Date.now() - new Date(r.started))} since ${hm(r.started)}</div>${whereNow(r.crew)}<div class="small">${r.stops} stop${r.stops === 1 ? "" : "s"} salted · <b style="color:var(--accent)">View log ›</b></div></button>`).join("")}</div></section>` : "";
+  const out = owner && (DATA.active_runs || []).length ? `<section class="panel"><h2>On the clock now</h2><div class="muted small">Tap a name to see their stops and fix entries.</div><div class="shiftlist">${DATA.active_runs.map(r => `<button class="shiftrow onclock-row" data-onclock="${esc(r.id)}" data-oncrew="${esc(r.crew)}"><div><b>${esc(r.crew)}</b>${(UI.runTrucks || {})[r.id] && UI.runTrucks[r.id] !== "none" ? ` · Truck ${esc(UI.runTrucks[r.id])}` : ""} · ${(() => { const ri = (UI.runInfo || {})[r.id] || {}; const rr = { ...r, paused_at: ri.paused_at, paused_sec: ri.paused_sec || 0 }; return ri.paused_at ? `<b style="color:#ef6c00">Paused</b> since ${hm(ri.paused_at)} · ${dur(workMs(rr))} worked` : `${dur(workMs(rr))} since ${hm(r.started)}`; })()}</div>${(UI.runInfo || {})[r.id] && UI.runInfo[r.id].paused_at ? "" : whereNow(r.crew)}<div class="small">${r.stops} stop${r.stops === 1 ? "" : "s"} salted · <b style="color:var(--accent)">View log ›</b></div></button>`).join("")}</div></section>` : "";
   const shopP = { id: "shop", addr: SHOP_ADDR }, isShop = UI.dirProp === "shop";
   const dp = isShop ? shopP : UI.dirProp && PROPS[UI.dirProp];
   const dir = `<section class="panel"><h2>Directions</h2><label class="f bigpick" for="dir-prop">Pick a property<select id="dir-prop"><option value="">Select a property…</option><option value="shop" ${isShop ? "selected" : ""}>Shop (4 Murad St, Cranston)</option>${ROUTES.map(r => `<optgroup label="${esc(r.name)}">${r.props.map(p => `<option value="${p.id}" ${p.id === UI.dirProp ? "selected" : ""}>${esc(p.addr)}</option>`).join("")}</optgroup>`).join("")}</select></label>${dp ? (hasMap(dp.id) ? `<div class="gogrid stack">${mapsBtns(dp)}<button class="btn walk huge" data-sitemap="${dp.id}">Site Map</button></div>` : `<div class="gogrid">${mapsBtns(dp)}</div>`) + (owner && !isShop ? `<div class="row"><button class="btn ghost" data-mapup="${dp.id}">${hasMap(dp.id) ? "Replace site map" : "Upload site map"}</button>${hasMap(dp.id) ? `<button class="btn ghost" data-maprm="${dp.id}">Remove</button>` : ""}</div>` : "") : ""}</section>`;
@@ -536,12 +546,12 @@ const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 function weekRange() { const d = new Date(); d.setHours(0, 0, 0, 0); const mon = new Date(d); mon.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const sun = new Date(mon); sun.setDate(mon.getDate() + 6); return [ymd(mon), ymd(sun)]; }
 async function loadMine() {
   if (!UI.myFrom) [UI.myFrom, UI.myTo] = weekRange();
-  try { UI.mine = await rpc("shifts", { from: UI.myFrom || null, to: UI.myTo || null }, "my_logs"); } catch (e) { if (!UI.mine) UI.mine = null; UI.mineErr = true; }
+  try { UI.mine = await rpc("shifts", { from: UI.myFrom || null, to: UI.myTo || null }, "my_logs"); loadPausedSecs((UI.mine || []).map(r => r.id)); } catch (e) { if (!UI.mine) UI.mine = null; UI.mineErr = true; }
 }
 function viewMine() {
   if (!UI.myFrom) [UI.myFrom, UI.myTo] = weekRange();
   if (!UI.mine) { if (!UI.mineErr) loadMine().then(render); return `${clockBar()}<section class="panel"><h2>My Logs</h2>${UI.mineErr ? `<p class="err" style="margin:0">Couldn't load. Check your signal.</p><button class="btn ghost" id="my-week">Try again</button>` : `<p class="muted" style="margin:0">Loading…</p>`}</section>`; }
-  const list = UI.mine, ms = r => (r.ended ? new Date(r.ended) : Date.now()) - new Date(r.started);
+  const list = UI.mine, ms = r => workMs(r);
   const total = list.reduce((t, r) => t + ms(r), 0); const live = list.some(r => !r.ended);
   const [wf, wt] = weekRange(); const isWeek = UI.myFrom === wf && UI.myTo === wt;
   const nice = v => { const [y, m, d] = v.split("-"); return `${+m}/${+d}`; };
@@ -552,7 +562,7 @@ function viewMine() {
     ${isWeek ? "" : `<button class="btn ghost" id="my-week">Back to this week</button>`}</section>
     <button class="tile myshifts-tile" id="my-shifts"><span class="tile-h">My Shifts &amp; Logs</span><span class="muted" style="font-size:17px;font-weight:600">${list.length ? `${list.length} shift${list.length === 1 ? "" : "s"} · tap to see logs and fix entries` : "No shifts in these dates"}</span></button>`;
 }
-function myShiftRow(r) { const ms = (r.ended ? new Date(r.ended) : Date.now()) - new Date(r.started);
+function myShiftRow(r) { const ms = workMs(r);
   return `<div class="shiftrow" data-myshift="${r.id}" role="button" tabindex="0"><div><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : '<b style="color:var(--ok)">on now</b>'}</div><div class="small">Time worked: <b>${dur(ms)}</b></div>${r.note ? `<div class="small" style="white-space:pre-wrap">Note: ${esc(r.note)}</div>` : ""}<div class="small" style="font-weight:700;color:var(--accent)">View log ›</div></div>`; }
 function openMyShifts() {
   const list = UI.mine || [];
@@ -657,7 +667,7 @@ async function openShiftLog(name, id, mine, backTo) {
     const clr = cg.length ? `<h3 style="margin:6px 0 0">Clearing</h3><div class="sumlist">${cg.map(x => `<div class="sumrow"><div style="font-weight:700">${esc(propName(x.id))}</div><div class="logged">${x.items.map(c => `<span class="entry${c.pass ? " passchip" : c.note ? " badchip" : ""}">${clearWord(c.part)} · ${hm(c.ts)} · ${c.pass ? "pass made" : c.note ? "not fully cleared: " + esc(c.note) : "cleared"}</span>`).join("")}</div></div>`).join("")}</div>` : "";
     const fl = (h.fills || []).length ? `<h3 style="margin:6px 0 0">Salt fill-ups</h3>${twoCol(...[f => /bulk/.test(f.kind), f => !/bulk/.test(f.kind)].map(k => h.fills.filter(k).map(f => `<${tag} class="entry${edit ? emptyCls(f) : ""}"${edit ? ` data-myfill="${f.id}"` : ""}>${esc((edit ? fillLabel : w => w)(fillWord(f).replace(/^(Sander|Bags)/, m => m + " · " + hm(f.ts))))}</${tag}>`)))}` : "";
     const nt = r.note ? `<h3 style="margin:6px 0 0">Shift notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.note)}</p>` : "";
-    modal(`<h2>${mine ? "Shift log" : esc(name)}</h2><div class="muted small" style="margin-top:-8px"><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : "on now"} · ${dur((r.ended ? new Date(r.ended) : Date.now()) - new Date(r.started))} worked${r.truck && r.truck !== "none" ? ` · Truck ${esc(r.truck)}` : ""}</div>
+    modal(`<h2>${mine ? "Shift log" : esc(name)}</h2><div class="muted small" style="margin-top:-8px"><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : "on now"} · ${dur(workMs(r))} worked${pausedSec(r) > 59 ? ` · paused ${dur(pausedSec(r) * 1000)}` : ""}${r.truck && r.truck !== "none" ? ` · Truck ${esc(r.truck)}` : ""}</div>
       ${edit ? `<div class="muted small">Tap an entry or fill-up to fix it.</div>` : ""}${!mine && AUTH.role === "owner" ? `<button class="btn ghost" id="shift-edit">Edit clock in / out &amp; shift note</button>` : ""}
       <h3 style="margin:6px 0 0">Salt log</h3>${g.length ? `<div class="muted small">${g.length} propert${g.length === 1 ? "y" : "ies"} salted</div>` : ""}${salt}${clr}${fl}${nt}${!mine && AUTH.role === "owner" ? `<button class="btn bad block" id="shift-del">Remove this whole shift</button>` : ""}${back}`, onB);
   };
@@ -714,8 +724,9 @@ async function openCrewHistory(name) {
   modal(`<h2>${esc(name)}</h2><p class="muted" style="margin:0">Loading…</p><button class="btn ghost block" id="cancel">Close</button>`, () => {});
   let h; try { h = await rpc("history", { crew: name }, "crew_history"); } catch (e) { modal(`<h2>${esc(name)}</h2><p class="err">Couldn't load. Check your signal.</p><button class="btn ghost block" id="cancel">Close</button>`, () => {}); return; }
   const shifts = h.shifts || [];
-  const total = shifts.filter(r => r.ended && Date.now() - new Date(r.started) < 7 * 864e5).reduce((t, r) => t + (new Date(r.ended) - new Date(r.started)), 0);
-  const row = r => `<div class="shiftrow" data-shift="${r.id}" role="button" tabindex="0"><div><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : '<b style="color:var(--ok)">on now</b>'}</div><div class="small">Time worked: <b>${dur((r.ended ? new Date(r.ended) : Date.now()) - new Date(r.started))}</b></div>${r.note ? `<div class="small" style="white-space:pre-wrap">Note: ${esc(r.note)}</div>` : ""}<div class="small" style="font-weight:700;color:var(--accent)">View log ›</div></div>`;
+  try { const m = await rpc("paused_secs", { ids: shifts.map(r => r.id) }, "truck_flag"); UI.pausedSecs = { ...(UI.pausedSecs || {}), ...(m && !Array.isArray(m) ? m : {}) }; } catch (e) {}
+  const total = shifts.filter(r => r.ended && Date.now() - new Date(r.started) < 7 * 864e5).reduce((t, r) => t + workMs(r), 0);
+  const row = r => `<div class="shiftrow" data-shift="${r.id}" role="button" tabindex="0"><div><b>${md(r.started)}</b> · in ${hm(r.started)} · ${r.ended ? "out " + hm(r.ended) : '<b style="color:var(--ok)">on now</b>'}</div><div class="small">Time worked: <b>${dur(workMs(r))}</b>${pausedSec(r) > 59 ? ` · paused ${dur(pausedSec(r) * 1000)}` : ""}</div>${r.note ? `<div class="small" style="white-space:pre-wrap">Note: ${esc(r.note)}</div>` : ""}<div class="small" style="font-weight:700;color:var(--accent)">View log ›</div></div>`;
   modal(`<h2>${esc(name)}</h2><div class="muted small" style="margin-top:-8px">Time worked, last 7 days: <b>${dur(total)}</b></div>
     <h3 style="margin:4px 0 0">Clock in / out</h3>
     ${shifts.length ? `<div class="shiftlist">${shifts.map(row).join("")}</div>` : `<p class="muted" style="margin:0">No clock-ins yet.</p>`}
@@ -726,7 +737,7 @@ async function openCrewHistory(name) {
 function endShift(note) {
   if (!DATA.run) return;
   const mine = DATA.entries || [];
-  UI.report = { time: dur(Date.now() - new Date(DATA.run.started)), started: DATA.run.started, ended: nowIso(), crew: DATA.run.crew, entries: mine.slice().sort((a, b) => a.ts.localeCompare(b.ts)),
+  UI.report = { time: dur(workMs(DATA.run)), paused: pausedSec(DATA.run), started: DATA.run.started, ended: nowIso(), crew: DATA.run.crew, entries: mine.slice().sort((a, b) => a.ts.localeCompare(b.ts)),
     fills: (DATA.fills || []).filter(f => new Date(f.ts) >= new Date(DATA.run.started) - 1000).sort((a, b) => a.ts.localeCompare(b.ts)),
     storm: DATA.storm ? DATA.storm.name : null, note: note || "",
     clears: DATA.storm ? (DATA.clears || []).filter(c => c.crew.trim().toLowerCase() === AUTH.name.trim().toLowerCase()).sort((a, b) => a.ts.localeCompare(b.ts)) : [] };
@@ -734,6 +745,7 @@ function endShift(note) {
 }
 function openEndShift() {
   if (!DATA.run) return;
+  if (DATA.run.paused_at) resumeShift(true);
   const E = {};
   const step1 = () => modal(`<h2>End your shift</h2><p style="margin:0;font-weight:600">Was all salt emptied out of the truck?</p>
     <div class="clgrid"><button class="btn yes huge" id="em-yes">Yes</button><button class="btn bad huge" id="em-no">No</button></div>
@@ -816,7 +828,6 @@ function askTruck(then, title) {
 }
 function maybeAskTruck() {
   if (!AUTH || !DATA || !DATA.run || DATA.run.truck != null || UI.truckAsked === DATA.run.id) return;
-  { const pz = myPaused(); if (pz) { UI.truckAsked = DATA.run.id; const id = DATA.run.id; setTimeout(() => { send("run_truck", { id, truck: pz.truck }); send("truck_clear", { id: pz.id, ts: nowIso() }); toast(`Shift resumed · truck ${pz.truck}`); }, 0); return; } }
   setTimeout(() => { if (!DATA.run || DATA.run.truck != null || UI.truckAsked === DATA.run.id) return; const m = document.getElementById("modal"); if (m && m.innerHTML.trim()) { maybeAskTruck(); return; } UI.truckAsked = DATA.run.id; askTruck(); }, 600);
 }
 // ---------- Owner: Trucks page ----------
@@ -835,7 +846,8 @@ function truckStatus(n, salter) {
   const runs = td.runs.filter(r => r.truck === n), last = runs[0], openFlag = td.flags.find(f => f.truck === n && !f.cleared_at);
   const live = last && !last.ended && Date.now() - new Date(last.started) < 24 * 3600e3;
   let cls = "idle", st = "No shifts yet";
-  if (live) { cls = "use"; st = `In use · ${esc(last.crew)} since ${hm(last.started)}`; }
+  if (openFlag) { cls = "paused"; st = `Paused · ${esc(openFlag.crew)} has it${openFlag.note ? ` · salt: ${esc(openFlag.note)}` : ""}`; }
+  else if (live) { cls = "use"; st = `In use · ${esc(last.crew)} since ${hm(last.started)}`; }
   else if ((UI.truckFull || {})[n]) { const fu = UI.truckFull[n]; cls = "empty"; st = `Full · filled ${md(fu.ts)} ${hm(fu.ts)}${fu.kind === "bags" && fu.bags ? ` · ${fu.bags} bags` : ""}`; }
   else if (openFlag) { cls = "paused"; st = `Paused · ${esc(openFlag.crew)} has it${openFlag.note ? ` · salt: ${esc(openFlag.note)}` : ""}`; }
   else if (last && salter) { cls = "idle"; st = "Empty"; }
@@ -884,30 +896,31 @@ function openTruckPage(n) {
 // Paused shift: the clock stops (the shift is ended for hours), the truck and its salt stay with the driver,
 // and Resume starts a new clock-in in the same truck. Salt questions only come at a real End.
 function openPause() {
-  if (!DATA.run) return;
+  if (!DATA.run || DATA.run.paused_at) return;
   const go = tr => { modal(`<h2>Pause your shift</h2>
-    <p style="margin:0;font-weight:600">Your clock stops now. Truck ${esc(tr)} and the salt in it stay with you. Tap <b>Resume</b> on Home when you head back out.</p>
+    <p style="margin:0;font-weight:600">Your clock stops now. Truck ${esc(tr)} and the salt in it stay with you. Tap <b>Resume</b> on Home when you head back out. It stays one shift and one log.</p>
     <div class="notewrap"><label class="f" for="pz-note">About how much salt is in the truck? (optional)<textarea id="pz-note" rows="2" placeholder="e.g. full, 3/4"></textarea></label>
     <button class="btn walk block huge" id="pz-done">Pause shift</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id !== "pz-done" || !DATA.run) return;
       const n = document.getElementById("pz-note").value.trim(), rid = DATA.run.id, ts = nowIso();
       document.getElementById("modal").innerHTML = "";
+      send("run_pause", { id: rid, ts });
       send("truck_add", { id: uuid(), truck: tr, note: n, run_id: rid, ts });
-      send("finish_run", { id: rid, ts }); if (AUTH) rpc("clear", { session: AUTH.session }, "crew_pos").catch(() => {}); UI.posSent = null;
-      UI.here = null; LS.del("here"); UI.report = null; UI.tab = "home"; LS.set("tab", "home"); render(); toTop(); toast("Shift paused");
+      if (AUTH) rpc("clear", { session: AUTH.session }, "crew_pos").catch(() => {}); UI.posSent = null;
+      UI.here = null; LS.del("here"); UI.tab = "home"; LS.set("tab", "home"); render(); toTop(); toast("Shift paused");
     }); };
   const rt = DATA.run.truck;
   if (rt && rt !== "none") go(rt);
   else askTruck(tr => { if (!tr || tr === "none") { toast("Pick the truck you're keeping"); return; } if (DATA.run) send("run_truck", { id: DATA.run.id, truck: tr }); go(tr); }, "Which truck are you keeping?");
 }
-function resumeShift(f) {
-  if (DATA.run || !f) return;
-  const id = uuid(), ts = nowIso(); UI.truckAsked = id;
-  send("start_run", { id, ts }); send("run_truck", { id, truck: f.truck }); send("truck_clear", { id: f.id, ts });
-  startGps(); render(); toast(`Back on the clock · truck ${f.truck}`);
+function resumeShift(quiet) {
+  const r = DATA && DATA.run; if (!r || !r.paused_at) return;
+  const ts = nowIso();
+  send("run_resume", { id: r.id, ts });
+  (UI.trucks || []).filter(f => f.run_id === r.id).forEach(f => send("truck_clear", { id: f.id, ts }));
+  startGps(); render(); if (quiet !== true) toast(`Back on the clock${r.truck && r.truck !== "none" ? ` · truck ${r.truck}` : ""}`);
 }
-function myPaused() { const me = AUTH.name.trim().toLowerCase(); return (UI.trucks || []).filter(t => t.crew.trim().toLowerCase() === me).sort((a, b) => b.ts.localeCompare(a.ts))[0]; }
 // Owner: a driver's paused shift (truck kept with salt). Clearing is for cleanup, such as a truck that got emptied.
 function openPausedOwner(f) {
   modal(`<div class="muted small" style="text-transform:uppercase;letter-spacing:.08em;font-weight:700">Paused shift</div><h2 style="margin-top:-8px">Truck ${esc(f.truck)} · ${esc(f.crew)}</h2>
@@ -1169,7 +1182,7 @@ app.addEventListener("click", ev => {
   if (t.id === "new-run") { UI.report = null; render(); return; }
   if (t.id === "start-run") { if (DATA.run) return; askTruck(tr => { if (DATA.run) return; const id = uuid(); UI.truckAsked = id; send("start_run", { id, ts: nowIso() }); send("run_truck", { id, truck: tr }); startGps(); render(); toast("You're on the clock" + (tr !== "none" ? ` · truck ${tr}` : "")); }); return; }
   if (t.id === "pause-run") { openPause(); return; }
-  if (t.id === "resume-run") { resumeShift(myPaused()); return; }
+  if (t.id === "resume-run") { resumeShift(); return; }
   if (t.id === "change-truck") { askTruck(null, "Switch truck"); return; }
   if (t.dataset.go) { setTimeout(() => { UI.tab = t.dataset.go; LS.set("tab", UI.tab); render(); toTop(); }, 140); return; }
   if (t.id === "save-spot") {
