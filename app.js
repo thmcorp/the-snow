@@ -364,6 +364,14 @@ function viewRun() {
     ${fillCard()}${myLogCard()}`;
 }
 const dur = ms => { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60); return h ? `${h}h ${m % 60}m` : `${m}m`; };
+// Owner: where an on-the-clock driver is now, from their app's last check-in.
+function whereNow(crew) {
+  const x = (DATA.sessions || []).filter(z => z.name && z.name.trim().toLowerCase() === crew.trim().toLowerCase() && !z.signed_out).sort((a, b) => (b.last_seen || "").localeCompare(a.last_seen || ""))[0];
+  if (!x) return `<div class="small muted">Location: app not open</div>`;
+  const ago = Date.now() - new Date(x.last_seen), stale = ago > 10 * 60e3;
+  const at = x.here && PROPS[x.here] ? `At <b>${esc(PROPS[x.here].addr)}</b>` : "Between stops";
+  return `<div class="small">📍 ${at}${stale ? ` <span class="muted">· last seen ${hm(x.last_seen)}</span>` : ""}</div>`;
+}
 function viewStart() {
   if (UI.report) return viewReport(UI.report);
   const run = DATA.run, owner = AUTH.role === "owner";
@@ -385,7 +393,7 @@ function viewStart() {
   const tiles = `<div class="tiles">
     <button class="tile salt-tile" data-go="run"><span class="tile-h">Salt</span><span class="muted small">${run ? `${stops} stop${stops === 1 ? "" : "s"} salted` : "Log Salt Applications"}</span></button>
     <button class="tile clear-tile" data-go="clear"><span class="tile-h">Clearing</span>${storm}</button></div>`;
-  const out = owner && (DATA.active_runs || []).length ? `<section class="panel"><h2>On the clock now</h2><div class="muted small">Tap a name to see their stops and fix entries.</div><div class="shiftlist">${DATA.active_runs.map(r => `<button class="shiftrow onclock-row" data-onclock="${esc(r.id)}" data-oncrew="${esc(r.crew)}"><div><b>${esc(r.crew)}</b> · ${dur(Date.now() - new Date(r.started))} since ${hm(r.started)}</div><div class="small">${r.stops} stop${r.stops === 1 ? "" : "s"} salted · <b style="color:var(--accent)">View log ›</b></div></button>`).join("")}</div></section>` : "";
+  const out = owner && (DATA.active_runs || []).length ? `<section class="panel"><h2>On the clock now</h2><div class="muted small">Tap a name to see their stops and fix entries.</div><div class="shiftlist">${DATA.active_runs.map(r => `<button class="shiftrow onclock-row" data-onclock="${esc(r.id)}" data-oncrew="${esc(r.crew)}"><div><b>${esc(r.crew)}</b> · ${dur(Date.now() - new Date(r.started))} since ${hm(r.started)}</div>${whereNow(r.crew)}<div class="small">${r.stops} stop${r.stops === 1 ? "" : "s"} salted · <b style="color:var(--accent)">View log ›</b></div></button>`).join("")}</div></section>` : "";
   const dp = UI.dirProp && PROPS[UI.dirProp];
   const dir = `<section class="panel"><h2>Directions</h2><label class="f bigpick" for="dir-prop">Pick a property<select id="dir-prop"><option value="">Select a property…</option>${ROUTES.map(r => `<optgroup label="${esc(r.name)}">${r.props.map(p => `<option value="${p.id}" ${p.id === UI.dirProp ? "selected" : ""}>${esc(p.addr)}</option>`).join("")}</optgroup>`).join("")}</select></label>${dp ? (hasMap(dp.id) ? `<div class="gogrid stack">${mapsBtns(dp)}<button class="btn walk huge" data-sitemap="${dp.id}">Site Map</button></div>` : `<div class="gogrid">${mapsBtns(dp)}</div>`) + (owner ? `<div class="row"><button class="btn ghost" data-mapup="${dp.id}">${hasMap(dp.id) ? "Replace site map" : "Upload site map"}</button>${hasMap(dp.id) ? `<button class="btn ghost" data-maprm="${dp.id}">Remove</button>` : ""}</div>` : "") : ""}</section>`;
   return `${shift}${tiles}${dir}${out}`;
