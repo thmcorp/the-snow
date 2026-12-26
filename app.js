@@ -387,6 +387,14 @@ function placeName(lat, lng) {
   return null;
 }
 function nearestProp(lat, lng) { let best = null, bd = Infinity; allProps().forEach(p => { if (p.lat == null) return; const d = distM(lat, lng, p.lat, p.lng); if (d < bd) { bd = d; best = p; } }); return best ? { p: best, d: bd } : null; }
+// Home base shop: shown as "Shop" when a driver is there. Geocoded once on the owner's phone and cached.
+const SHOP_ADDR = "4 Murad St, Cranston, RI";
+function shopPos() {
+  const c = LS.get("shopPos", null); if (c) return c;
+  if (!UI.shopLook) { UI.shopLook = 1; fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=" + encodeURIComponent(SHOP_ADDR))
+    .then(r => r.json()).then(j => { if (j && j[0]) { LS.set("shopPos", { lat: +j[0].lat, lng: +j[0].lon }); if (UI.tab === "home") render(); } }).catch(() => {}); }
+  return null;
+}
 // Owner: where an on-the-clock driver is now, from their app's last check-in.
 function whereNow(crew) {
   const x = (DATA.sessions || []).filter(z => z.name && z.name.trim().toLowerCase() === crew.trim().toLowerCase() && !z.signed_out).sort((a, b) => (b.last_seen || "").localeCompare(a.last_seen || ""))[0];
@@ -396,7 +404,9 @@ function whereNow(crew) {
   if (x.lat != null && x.pos_at) {
     const pAgo = Date.now() - new Date(x.pos_at), np = nearestProp(x.lat, x.lng), place = placeName(x.lat, x.lng);
     const onSite = x.here && PROPS[x.here];
-    if (!onSite) at = place ? `Near <b>${esc(place)}</b>` : np ? `${(np.d / 1609).toFixed(1)} mi from <b>${esc(np.p.addr)}</b>` : "Location shared";
+    const shop = shopPos(), atShop = shop && distM(x.lat, x.lng, shop.lat, shop.lng) < 150;
+    if (atShop) at = "At the <b>Shop</b>";
+    else if (!onSite) at = place ? `Near <b>${esc(place)}</b>` : np ? `${(np.d / 1609).toFixed(1)} mi from <b>${esc(np.p.addr)}</b>` : "Location shared";
     const fix = pAgo < 90e3 ? "just now" : pAgo < 3600e3 ? `${Math.round(pAgo / 60e3)} min ago` : `at ${hm(x.pos_at)}`;
     at += ` <span class="muted">· ${fix}</span>`;
     map = ` · <span class="maplink" role="link" data-maplink="https://maps.apple.com/?ll=${x.lat},${x.lng}&q=${encodeURIComponent(x.name)}">Map ›</span>`;
