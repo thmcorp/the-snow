@@ -334,6 +334,9 @@ button.truckcard{display:block;width:100%;text-align:left;background:var(--surfa
 .arrive.shift.compact .cc-btns .cc-btn,.arrive.shift.compact .cc-btns .cc-pause{min-width:116px;min-height:56px;font-size:20px;border-radius:12px;padding:6px 10px}
 .endopts{display:grid;gap:10px}
 
-.salt-total{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 2px 6px}
-.salt-total>div{background:var(--card,#fff);border:1px solid rgba(0,0,0,.12);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column}
-.salt-total b{font-size:22px}
+.salt-total{display:flex;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:0 0 6px;overflow:hidden}
+.salt-total>div{flex:1;padding:8px 12px;display:flex;flex-direction:column;gap:2px}
+.salt-total>div+div{border-left:1px solid var(--line)}
+.salt-total .lbl{font-family:var(--display);font-size:15px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.salt-total b{font-family:var(--display);font-size:24px;font-weight:700;color:var(--ink);line-height:1.1}
+.salt-total-note{font-size:13px;color:var(--muted);margin:0 2px 8px;line-height:1.35}

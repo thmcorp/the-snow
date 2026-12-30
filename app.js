@@ -282,8 +282,8 @@ function saltTotals(fills) {
   return { yd: Math.max(0, Math.round(yd * 100) / 100), bags: Math.max(0, bags), unknown };
 }
 const saltTotalsHTML = fills => { const t = saltTotals(fills);
-  return `<div class="salt-total"><div><span class="muted small">Sander salt used</span><b>${ydWord(t.yd)}</b></div><div><span class="muted small">Bags used</span><b>${t.bags} bags</b></div></div>
-  <div class="muted small" style="margin:0 2px 8px">Loaded minus emptied at a yard minus still on the truck. A "Full" fill counts as that truck's salter size.${t.unknown ? ` ${t.unknown} older entr${t.unknown === 1 ? "y has" : "ies have"} no amount and ${t.unknown === 1 ? "isn't" : "aren't"} counted.` : ""}</div>`; };
+  return `<div class="salt-total"><div><span class="lbl">Sander salt used</span><b>${ydWord(t.yd)}</b></div><div><span class="lbl">Bags used</span><b>${t.bags} bags</b></div></div>
+  <div class="salt-total-note">Loaded minus emptied at a yard minus still on the truck. A "Full" fill counts as that truck's salter size.${t.unknown ? ` ${t.unknown} older entr${t.unknown === 1 ? "y has" : "ies have"} no amount and ${t.unknown === 1 ? "isn't" : "aren't"} counted.` : ""}</div>`; };
 function exportXlsx(od) {
   if (typeof XLSX === "undefined") { toast("Excel export didn't load. Check your connection and try again."); return; }
   const aoa = [["Property", "", "Salt Parking Lot(s)", "Salt Walks"], []];
