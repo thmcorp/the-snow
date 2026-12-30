@@ -255,8 +255,9 @@ function fillDays(fills) {
     const date = md(x.ts), key = date + "|" + x.crew.trim().toLowerCase();
     let g = byKey[key]; if (!g) { g = byKey[key] = { date, ts: x.ts, crew: x.crew, cols: [[], [], []], notes: [], trucks: [] }; rows.push(g); }
     if (x.truck && !g.trucks.includes(x.truck)) g.trucks.push(x.truck);
-    const c = fillCols(x.kind), what = /bulk/.test(x.kind) ? "Sander" : `Bags${x.bags ? " " + x.bags : ""}`;
-    const note = (x.note || "").replace(/^\d+ bags$/, "");
+    const nb = x.bags || (/^(\d+) bags?$/.exec(x.note || "") || [])[1];
+    const c = fillCols(x.kind), what = /bulk/.test(x.kind) ? "Sander" : `${nb ? nb + " bags" : "Bags"}`;
+    const note = (x.note || "").replace(/^\d+ bags?$/, "");
     g.cols[c].push([what, x.yard, hm(x.ts)].filter(Boolean).join(" · ") + (c === 2 && note ? ` (${note})` : ""));
     if (note && c !== 2) g.notes.push(note);
   });
@@ -775,6 +776,7 @@ function openEndShift() {
   if (DATA.run.paused_at) resumeShift(true);
   const E = {};
   // One clear question, so an empty at the yard can't be skipped by mistake.
+  const shovel = SHOVEL_TRUCKS.some(t => t[0] === DATA.run.truck);
   const tk = DATA.run.truck && DATA.run.truck !== "none" ? `Truck ${esc(DATA.run.truck)}` : "the truck";
   const stepUsed = () => modal(`<h2>End your shift</h2><p style="margin:0;font-weight:700;font-size:18px">What happened to the salt in ${tk}?</p><p class="muted" style="margin:-6px 0 0;font-weight:600">Must answer before clock out</p>
     <div class="endopts"><button class="btn yes huge block" id="used-yes">All used up on the lots</button>
@@ -782,8 +784,8 @@ function openEndShift() {
     <button class="btn bad huge block" id="em-no">Some is still in the truck</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id === "used-yes") stepNotes();
-      else if (x.id === "em-yes") step2();
-      else if (x.id === "em-no") stepLeft(); });
+      else if (x.id === "em-yes") (shovel ? stepEmBags() : step2());
+      else if (x.id === "em-no") (shovel ? stepBags() : stepLeft()); });
   const stepLeft = () => modal(`<h2>Salt left on the truck</h2><p style="margin:0;font-weight:600">Is it in the sander or bags?</p>
     <div class="clgrid"><button class="btn salt huge" id="left-sander">Sander</button><button class="btn walk huge" id="left-bags">Bags</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
@@ -791,14 +793,13 @@ function openEndShift() {
         <button class="btn ghost block" id="cancel">OK, I'll empty it</button>
         <button class="btn walk block" id="pause-instead">Pause shift instead (salt stays in truck)</button>`, y => { if (y.id === "pause-instead") openPause(); });
       else if (x.id === "left-bags") stepBags(); });
-  const stepBags = () => { modal(`<h2>Bags left on the truck</h2>
-    <div class="notewrap"><label class="f" for="left-note">About how many bags are on the truck?<textarea id="left-note" rows="2" placeholder="e.g. 5 bags"></textarea></label>
-    <button class="btn bad block huge" id="left-done">Next</button></div>
+  const stepBags = () => modal(`<h2>Bags left on ${tk}</h2>
+    <label class="f" for="left-count">How many bags are still on the truck?<select id="left-count"><option value="">Select…</option>${Array.from({ length: 60 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}</select></label>
+    <button class="btn bad block huge" id="left-done">Next</button>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id !== "left-done") return;
-      const n = document.getElementById("left-note").value.trim(); if (!n) { toast("Write about how many bags are on the truck"); return; }
-      stepNotes(() => send("empty", { id: uuid(), kind: "left_bags", yard: null, note: n, run_id: DATA.run.id, ts: nowIso() })); });
-    document.getElementById("left-note").focus(); };
+      const n = +document.getElementById("left-count").value; if (!n) { toast("Pick how many bags are on the truck"); return; }
+      stepNotes(() => send("empty", { id: uuid(), kind: "left_bags", bags: n, yard: null, note: `${n} bags`, run_id: DATA.run.id, ts: nowIso() })); });
   const step2 = () => modal(`<h2>Salt emptied out</h2><div class="muted small" style="margin-top:-8px">Was it sander or bags?</div>
     <div class="clgrid"><button class="btn salt huge" id="em-sander">Sander</button><button class="btn walk huge" id="em-bags">Bags</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
