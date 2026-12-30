@@ -784,17 +784,17 @@ function openEndShift() {
   const stepUsed = () => modal(`<h2>End your shift</h2><p style="margin:0;font-weight:700;font-size:18px">What happened to the salt in ${tk}?</p><p class="muted" style="margin:-6px 0 0;font-weight:600">Must answer before clock out</p>
     <div class="endopts"><button class="btn yes huge block" id="used-yes">All used up on the lots</button>
     <button class="btn salt huge block" id="em-yes">I emptied it at a yard</button>
-    <button class="btn bad huge block" id="em-no">Some is still in the truck</button></div>
+    ${shovel ? `<button class="btn bad huge block" id="em-no">Some bags are still in the truck</button>` : ""}</div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id === "used-yes") stepUsedSure();
       else if (x.id === "em-yes") (shovel ? stepEmBags() : step2());
       else if (x.id === "em-no") (shovel ? stepBags() : stepLeft()); });
   // Double-check "all used" so salt dumped at a yard can't be passed off as spread on the lots.
   const stepUsedSure = () => modal(`<h2>All salt used on the lots?</h2>
-    <p style="margin:0;font-weight:600;font-size:17px">${tk} is empty because all of it was spread on properties. None was emptied at a yard, and none is left in the truck.</p>
+    <p style="margin:0;font-weight:600;font-size:17px">${tk} is empty because all of it was spread on properties. None was emptied at a yard${shovel ? ", and no bags are left in the truck" : ""}.</p>
     <div class="endopts"><button class="btn yes huge block" id="sure-yes">Yes, all spread on the lots</button>
     <button class="btn salt huge block" id="sure-yard">No, I emptied some at a yard</button>
-    <button class="btn bad huge block" id="sure-left">No, some is still in the truck</button></div>
+    ${shovel ? `<button class="btn bad huge block" id="sure-left">No, some bags are still in the truck</button>` : ""}</div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id === "sure-yes") stepNotes();
       else if (x.id === "sure-yard") (shovel ? stepEmBags() : step2());
