@@ -333,3 +333,7 @@ button.truckcard{display:block;width:100%;text-align:left;background:var(--surfa
 .truckbtn .tk-full{margin-top:4px;font-size:13px;font-weight:800;background:#fff;color:#2e7d32;border-radius:999px;padding:2px 8px}
 .arrive.shift.compact .cc-btns .cc-btn,.arrive.shift.compact .cc-btns .cc-pause{min-width:116px;min-height:56px;font-size:20px;border-radius:12px;padding:6px 10px}
 .endopts{display:grid;gap:10px}
+
+.salt-total{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 2px 6px}
+.salt-total>div{background:var(--card,#fff);border:1px solid rgba(0,0,0,.12);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column}
+.salt-total b{font-size:22px}

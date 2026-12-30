@@ -215,7 +215,7 @@ function openSheetView(which) {
   const title = { main: "Salt log", fills: "Salt Fill-Up / Empty", notes: "Shift notes", data: "Log data" }[which];
   const empty = `<p class="muted" style="margin:8px">Nothing here yet.</p>`;
   const html = which === "main" ? tableHTML(od.entries)
-    : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:560px"><thead><tr><th>Date</th><th>Driver</th><th>Truck</th><th>Fill</th><th>Empty</th><th>Left on truck</th></tr></thead><tbody>${fillDays(od.fills).reverse().map(g => `<tr><td class="t">${g.date}</td><td><b>${esc(g.crew)}</b></td><td>${esc(g.trucks.join(", "))}</td>${g.cols.map(c => `<td>${c.map(esc).join("<br>")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : empty)
+    : which === "fills" ? (od.fills.length ? `${saltTotalsHTML(od.fills)}<div class="tbl-wrap"><table class="log" style="min-width:560px"><thead><tr><th>Date</th><th>Driver</th><th>Truck</th><th>Fill</th><th>Empty</th><th>Left on truck</th></tr></thead><tbody>${fillDays(od.fills).reverse().map(g => `<tr><td class="t">${g.date}</td><td><b>${esc(g.crew)}</b></td><td>${esc(g.trucks.join(", "))}</td>${g.cols.map(c => `<td>${c.map(esc).join("<br>")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : empty)
     : which === "notes" ? ((od.notes || []).length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Note</th></tr></thead><tbody>${[...od.notes].reverse().map(n => `<tr><td class="t">${md(n.ts)} ${hm(n.ts)}</td><td><b>${esc(n.crew)}</b></td><td style="white-space:pre-wrap">${esc(n.note)}</td></tr>`).join("")}</tbody></table></div>` : empty)
     : (dataRows(od).length ? logDataTable(dataRows(od).reverse()) : empty);
   const v = document.createElement("div"); v.className = "mapview sheetview fit";
@@ -266,6 +266,24 @@ function fillDays(fills) {
   });
   return rows;
 }
+// Salt used = loaded - emptied at a yard - still on the truck (only the latest "left" per truck, since earlier leftovers were used on a later shift).
+const truckYd = t => { const d = (SALT_TRUCKS.find(x => x[0] === t) || [])[1]; const m = /([\d.]+)\s*yd/.exec(d || ""); return m ? +m[1] : null; };
+function saltTotals(fills) {
+  let yd = 0, bags = 0, unknown = 0; const lastLeft = {};
+  const ydOf = (f, fullOk) => { const n = f.note || "", m = /([\d.]+)\s*yd/i.exec(n), pc = /(\d+)\s*%/.exec(n), cap = truckYd(f.truck);
+    if (m) return +m[1]; if (pc && cap) return cap * pc[1] / 100; if (fullOk && (!n || /^full$/i.test(n)) && cap) return cap; return null; };
+  const bagsOf = f => +(f.bags || (/(\d+)\s*bags?/i.exec(f.note || "") || [])[1] || 0);
+  [...fills].sort((a, b) => a.ts.localeCompare(b.ts)).forEach(f => {
+    if (/^left_/.test(f.kind)) { lastLeft[(f.truck || f.crew) + "|" + f.kind] = f; return; }
+    if (f.kind === "bags") bags += bagsOf(f);
+    else if (f.kind === "empty_bags") bags -= bagsOf(f);
+    else { const v = ydOf(f, f.kind === "bulk"); if (v == null) unknown++; else yd += f.kind === "bulk" ? v : -v; } });
+  Object.values(lastLeft).forEach(f => { if (f.kind === "left_bags") bags -= bagsOf(f); else { const v = ydOf(f, false); if (v == null) unknown++; else yd -= v; } });
+  return { yd: Math.max(0, Math.round(yd * 100) / 100), bags: Math.max(0, bags), unknown };
+}
+const saltTotalsHTML = fills => { const t = saltTotals(fills);
+  return `<div class="salt-total"><div><span class="muted small">Sander salt used</span><b>${ydWord(t.yd)}</b></div><div><span class="muted small">Bags used</span><b>${t.bags} bags</b></div></div>
+  <div class="muted small" style="margin:0 2px 8px">Loaded minus emptied at a yard minus still on the truck. A "Full" fill counts as that truck's salter size.${t.unknown ? ` ${t.unknown} older entr${t.unknown === 1 ? "y has" : "ies have"} no amount and ${t.unknown === 1 ? "isn't" : "aren't"} counted.` : ""}</div>`; };
 function exportXlsx(od) {
   if (typeof XLSX === "undefined") { toast("Excel export didn't load. Check your connection and try again."); return; }
   const aoa = [["Property", "", "Salt Parking Lot(s)", "Salt Walks"], []];
@@ -273,6 +291,7 @@ function exportXlsx(od) {
   const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 60 }, { wch: 2 }, { wch: 70 }, { wch: 55 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Main log");
   const fl = [["Date", "Driver", "Truck", "Fill", "Empty", "Left on truck"], ...fillDays(od.fills).map(g => [g.date, g.crew, g.trucks.join(", "), g.cols[0].join("; "), g.cols[1].join("; "), g.cols[2].join("; ")])];
+  { const t = saltTotals(od.fills); fl.push([], ["Total used", "", "", `Sander ${ydWord(t.yd)}`, `${t.bags} bags`]); }
   const ws3 = XLSX.utils.aoa_to_sheet(fl); ws3["!cols"] = [{ wch: 7 }, { wch: 14 }, { wch: 8 }, { wch: 34 }, { wch: 34 }, { wch: 24 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws3, "Salt Fill-Up - Empty");
   const det = [["Date", "Time", "Driver", "Type", "Property", "Area", "Detail"], ...dataRows(od).map(r => [md(r.ts), hm(r.ts), r.crew, r.type, PROPS[r.prop] ? PROPS[r.prop].label : r.prop, areaWord(r), r.detail])];
   const ws2 = XLSX.utils.aoa_to_sheet(det); ws2["!cols"] = [{ wch: 7 }, { wch: 6 }, { wch: 14 }, { wch: 10 }, { wch: 60 }, { wch: 12 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws2, "Log data");
