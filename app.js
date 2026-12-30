@@ -784,17 +784,17 @@ function openEndShift() {
   const stepUsed = () => modal(`<h2>End your shift</h2><p style="margin:0;font-weight:700;font-size:18px">What happened to the salt in ${tk}?</p><p class="muted" style="margin:-6px 0 0;font-weight:600">Must answer before clock out</p>
     <div class="endopts"><button class="btn yes huge block" id="used-yes">All used up on the lots</button>
     <button class="btn salt huge block" id="em-yes">I emptied it at a yard</button>
-    ${shovel ? `<button class="btn bad huge block" id="em-no">Some bags are still in the truck</button>` : ""}</div>
+</div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id === "used-yes") stepUsedSure();
       else if (x.id === "em-yes") (shovel ? stepEmBags() : step2());
       else if (x.id === "em-no") (shovel ? stepBags() : stepLeft()); });
   // Double-check "all used" so salt dumped at a yard can't be passed off as spread on the lots.
   const stepUsedSure = () => modal(`<h2>All salt used on the lots?</h2>
-    <p style="margin:0;font-weight:600;font-size:17px">${tk} is empty because all of it was spread on properties. None was emptied at a yard${shovel ? ", and no bags are left in the truck" : ""}.</p>
+    <p style="margin:0;font-weight:600;font-size:17px">${tk} is empty because all of it was spread on properties. None was emptied at a yard.</p>
     <div class="endopts"><button class="btn yes huge block" id="sure-yes">Yes, all spread on the lots</button>
     <button class="btn salt huge block" id="sure-yard">No, I emptied some at a yard</button>
-    ${shovel ? `<button class="btn bad huge block" id="sure-left">No, some bags are still in the truck</button>` : ""}</div>
+</div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id === "sure-yes") stepNotes();
       else if (x.id === "sure-yard") (shovel ? stepEmBags() : step2());
@@ -829,14 +829,14 @@ function openEndShift() {
       const v = document.getElementById("em-yd").value; if (!v) { toast("Pick how many yards were emptied"); return; } const n = ydWord(v);
       const y = E.yard; stepNotes(() => send("empty", { id: uuid(), kind: "empty_bulk", bags: null, yard: y, note: n, run_id: DATA.run.id, ts: nowIso() })); });
   };
-  const stepEmBags = () => { modal(`<h2>Bags emptied</h2>
+  const stepEmBags = also => { modal(`<h2>Bags emptied</h2>
     <label class="f" for="em-count">1. How many bags?<select id="em-count"><option value="">Select…</option>${Array.from({ length: 50 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}</select></label>
     <div class="muted small" style="font-weight:600">2. At which Storage Facility were they emptied? <span id="em-hint">(pick the number of bags first)</span></div>
     <div class="locs small-locs">${YARDS_BAGS.map(l => `<button class="btn walk" data-embagloc="${l}" disabled>${l}</button>`).join("")}</div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       const bl = x.closest("[data-embagloc]"); if (!bl) return;
       const n = +document.getElementById("em-count").value; if (!n) { toast("Pick how many bags first"); return; }
-      const y = bl.dataset.embagloc; stepNotes(() => send("empty", { id: uuid(), kind: "empty_bags", bags: n, yard: y, note: `${n} bags`, run_id: DATA.run.id, ts: nowIso() })); });
+      const y = bl.dataset.embagloc; stepNotes(() => { if (also) also(); send("empty", { id: uuid(), kind: "empty_bags", bags: n, yard: y, note: `${n} bags`, run_id: DATA.run.id, ts: nowIso() }); }); });
     document.getElementById("em-count").onchange = ev => { const on = !!ev.target.value;
       document.querySelectorAll("[data-embagloc]").forEach(b => b.disabled = !on); document.getElementById("em-hint").hidden = on; }; };
   const stepNotes = pre => { modal(`<h2>Shift Notes</h2><p style="margin:-6px 0 0;font-size:18px;font-weight:600;line-height:1.35">Anything broken or damaged Tyler should know about. If nothing, leave blank</p>
@@ -850,7 +850,23 @@ function openEndShift() {
       if (n) send("shift_note", { id: DATA.run.id, note: n });
       endShift(n); });
     document.getElementById("shift-note").focus(); };
-  stepUsed();
+  // Shovel trucks only carry bags: ask the bag count straight away, then whether any went back to a yard.
+  const sendLeft = () => { if (E.left) send("empty", { id: uuid(), kind: "left_bags", bags: E.left, yard: null, note: `${E.left} bags`, run_id: DATA.run.id, ts: nowIso() }); };
+  const stepShovel = () => modal(`<h2>End your shift</h2>
+    <label class="f" for="left-count" style="font-size:18px">How many bags were left in ${tk}?<select id="left-count"><option value="">Select…</option><option value="0">None (0)</option>${Array.from({ length: 60 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}</select></label>
+    <p class="muted" style="margin:-6px 0 0;font-weight:600">Must answer before clock out</p>
+    <button class="btn bad block huge" id="sh-next">Next</button>
+    <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
+      if (x.id !== "sh-next") return;
+      const v = document.getElementById("left-count").value; if (v === "") { toast("Pick how many bags are left in the truck"); return; }
+      E.left = +v; stepShovelYard(); });
+  const stepShovelYard = () => modal(`<h2>Bags dropped at a yard?</h2><p style="margin:0;font-weight:700;font-size:18px">Did you empty any bags at a yard this shift?</p>
+    <div class="endopts"><button class="btn yes huge block" id="sy-no">No</button>
+    <button class="btn salt huge block" id="sy-yes">Yes, I emptied bags at a yard</button></div>
+    <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
+      if (x.id === "sy-no") stepNotes(sendLeft);
+      else if (x.id === "sy-yes") stepEmBags(sendLeft); });
+  shovel ? stepShovel() : stepUsed();
 }
 // Which truck the driver is using this shift (asked at clock-in; can be changed).
 function askTruck(then, title, required) {
