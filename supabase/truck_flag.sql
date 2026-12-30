@@ -64,6 +64,10 @@ begin
     -- Tag a fill-up / empty with the truck the driver is in.
     update fills set truck = left(d->>'truck', 60)
       where id = (d->>'id')::uuid and run_id is not null and (v_owner or lower(trim(crew)) = lower(v_name));
+  elsif p_action = 'run_fill_note' then
+    -- Sander fill-up detail: "Full" or "Top off · 1.5 yd".
+    update fills set note = left(coalesce(d->>'note',''), 500)
+      where id = (d->>'id')::uuid and (v_owner or lower(trim(crew)) = lower(v_name));
   elsif p_action = 'run_pause' then
     update runs set paused_at = coalesce((d->>'ts')::timestamptz, now())
       where id = (d->>'id')::uuid and ended is null and paused_at is null and (v_owner or lower(trim(crew)) = lower(v_name));

@@ -215,7 +215,7 @@ function openSheetView(which) {
   const title = { main: "Salt log", fills: "Salt Fill-Up / Empty", notes: "Shift notes", data: "Log data" }[which];
   const empty = `<p class="muted" style="margin:8px">Nothing here yet.</p>`;
   const html = which === "main" ? tableHTML(od.entries)
-    : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:560px"><thead><tr><th>Date</th><th>Driver</th><th>Truck</th><th>Fill</th><th>Empty</th><th>Left on truck</th><th>Notes</th></tr></thead><tbody>${fillDays(od.fills).reverse().map(g => `<tr><td class="t">${g.date}</td><td><b>${esc(g.crew)}</b></td><td>${esc(g.trucks.join(", "))}</td>${g.cols.map(c => `<td>${c.map(esc).join("<br>")}</td>`).join("")}<td>${g.notes.map(esc).join("<br>")}</td></tr>`).join("")}</tbody></table></div>` : empty)
+    : which === "fills" ? (od.fills.length ? `<div class="tbl-wrap"><table class="log" style="min-width:560px"><thead><tr><th>Date</th><th>Driver</th><th>Truck</th><th>Fill</th><th>Empty</th><th>Left on truck</th></tr></thead><tbody>${fillDays(od.fills).reverse().map(g => `<tr><td class="t">${g.date}</td><td><b>${esc(g.crew)}</b></td><td>${esc(g.trucks.join(", "))}</td>${g.cols.map(c => `<td>${c.map(esc).join("<br>")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : empty)
     : which === "notes" ? ((od.notes || []).length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Note</th></tr></thead><tbody>${[...od.notes].reverse().map(n => `<tr><td class="t">${md(n.ts)} ${hm(n.ts)}</td><td><b>${esc(n.crew)}</b></td><td style="white-space:pre-wrap">${esc(n.note)}</td></tr>`).join("")}</tbody></table></div>` : empty)
     : (dataRows(od).length ? logDataTable(dataRows(od).reverse()) : empty);
   const v = document.createElement("div"); v.className = "mapview sheetview fit";
@@ -246,6 +246,10 @@ function rangeName(od) {
   const f = t => { const d = new Date(t); return `${d.getMonth() + 1}-${d.getDate()}-${String(d.getFullYear()).slice(2)}`; };
   const a = f(ts[0]), b = f(ts[ts.length - 1]); return a === b ? a : `${a} - ${b}`;
 }
+// Cubic-yard choices for sander fill-ups and empties.
+const YD_OPTS = Array.from({ length: 16 }, (_, i) => (i + 1) / 4);
+const ydWord = v => `${+v % 1 ? (+v).toString().replace(/^0/, "") : +v} yd`;
+const ydSelect = (id, cur) => `<select id="${id}"><option value="">Select…</option>${YD_OPTS.map(v => `<option value="${v}" ${+cur === v ? "selected" : ""}>${ydWord(v)}</option>`).join("")}</select>`;
 // 0 = fill-up, 1 = emptied, 2 = left on the truck
 const fillCols = k => /^empty_/.test(k) ? 1 : /^left_/.test(k) ? 2 : 0;
 // One row per driver per day; each column lists that day's fills / empties / salt left on the truck.
@@ -258,8 +262,7 @@ function fillDays(fills) {
     const nb = x.bags || (/^(\d+) bags?$/.exec(x.note || "") || [])[1];
     const c = fillCols(x.kind), what = /bulk/.test(x.kind) ? "Sander" : `${nb ? nb + " bags" : "Bags"}`;
     const note = (x.note || "").replace(/^\d+ bags?$/, "");
-    g.cols[c].push([what, x.yard, hm(x.ts)].filter(Boolean).join(" · ") + (c === 2 && note ? ` (${note})` : ""));
-    if (note && c !== 2) g.notes.push(note);
+    g.cols[c].push([what + (note ? ` ${note.toLowerCase()}` : ""), x.yard, hm(x.ts)].filter(Boolean).join(" · "));
   });
   return rows;
 }
@@ -269,7 +272,7 @@ function exportXlsx(od) {
   sheetRows(od.entries).forEach(r => { if (r.heading) { if (aoa.length > 2) aoa.push([]); aoa.push([r.heading]); aoa.push([]); } else aoa.push([r.prop, "", r.drives, r.nowalk ? "" : r.walks]); });
   const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 60 }, { wch: 2 }, { wch: 70 }, { wch: 55 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Main log");
-  const fl = [["Date", "Driver", "Truck", "Fill", "Empty", "Left on truck", "Notes"], ...fillDays(od.fills).map(g => [g.date, g.crew, g.trucks.join(", "), g.cols[0].join("; "), g.cols[1].join("; "), g.cols[2].join("; "), g.notes.join("; ")])];
+  const fl = [["Date", "Driver", "Truck", "Fill", "Empty", "Left on truck"], ...fillDays(od.fills).map(g => [g.date, g.crew, g.trucks.join(", "), g.cols[0].join("; "), g.cols[1].join("; "), g.cols[2].join("; ")])];
   const ws3 = XLSX.utils.aoa_to_sheet(fl); ws3["!cols"] = [{ wch: 7 }, { wch: 14 }, { wch: 8 }, { wch: 34 }, { wch: 34 }, { wch: 24 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws3, "Salt Fill-Up - Empty");
   const det = [["Date", "Time", "Driver", "Type", "Property", "Area", "Detail"], ...dataRows(od).map(r => [md(r.ts), hm(r.ts), r.crew, r.type, PROPS[r.prop] ? PROPS[r.prop].label : r.prop, areaWord(r), r.detail])];
   const ws2 = XLSX.utils.aoa_to_sheet(det); ws2["!cols"] = [{ wch: 7 }, { wch: 6 }, { wch: 14 }, { wch: 10 }, { wch: 60 }, { wch: 12 }, { wch: 30 }]; XLSX.utils.book_append_sheet(wb, ws2, "Log data");
@@ -809,13 +812,13 @@ function openEndShift() {
     <div class="locs">${YARDS_BULK.map(l => `<button class="btn salt huge" data-emloc="${l}">${l}</button>`).join("")}</div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => { const l = x.closest("[data-emloc]"); if (l) { E.yard = l.dataset.emloc; stepEmSanderAmt(); } });
   const stepEmSanderAmt = () => { modal(`<h2>Sander emptied</h2><div class="muted small" style="margin-top:-8px">${esc(E.yard)}</div>
-    <div class="notewrap"><label class="f" for="em-note">About how much?<textarea id="em-note" rows="2" placeholder="e.g. half a sander"></textarea></label>
+    <div class="notewrap"><label class="f" for="em-yd">How many yards were emptied?${ydSelect("em-yd")}</label>
     <button class="btn bad block huge" id="em-done">Next</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id !== "em-done") return;
-      const n = document.getElementById("em-note").value.trim(); if (!n) { toast("Write about how much was emptied"); return; }
+      const v = document.getElementById("em-yd").value; if (!v) { toast("Pick how many yards were emptied"); return; } const n = ydWord(v);
       const y = E.yard; stepNotes(() => send("empty", { id: uuid(), kind: "empty_bulk", bags: null, yard: y, note: n, run_id: DATA.run.id, ts: nowIso() })); });
-    document.getElementById("em-note").focus(); };
+  };
   const stepEmBags = () => { modal(`<h2>Bags emptied</h2>
     <label class="f" for="em-count">1. How many bags?<select id="em-count"><option value="">Select…</option>${Array.from({ length: 50 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}</select></label>
     <div class="muted small" style="font-weight:600">2. At which Storage Facility were they emptied? <span id="em-hint">(pick the number of bags first)</span></div>
@@ -1040,16 +1043,19 @@ function openFillEdit(f, onDone, onCancel) {
   const bags = f.kind === "bags"; let yard = f.yard, n = f.bags;
   const yards = bags ? YARDS_BAGS : YARDS_BULK;
   const draw = () => modal(`<div class="muted small" style="text-transform:uppercase;letter-spacing:.08em;font-weight:700">${bags ? "Bags" : "Sander"} · ${md(f.ts)} ${hm(f.ts)}</div><h2>Edit this fill-up</h2>
+    ${!bags ? `<label class="f" for="fe-amt">Full or top off?<select id="fe-amt"><option value="Full" ${/^full/i.test(f.note || "") ? "selected" : ""}>Full</option>${YD_OPTS.map(v => `<option value="Top off · ${ydWord(v)}" ${(f.note || "") === "Top off · " + ydWord(v) ? "selected" : ""}>Top off · ${ydWord(v)}</option>`).join("")}${f.note && !/^full$|^top off/i.test(f.note) ? `<option selected value="${esc(f.note)}">${esc(f.note)}</option>` : !f.note ? `<option selected value="">(not set)</option>` : ""}</select></label>` : ""}
     ${bags ? `<label class="f" for="fe-bags">How many bags?<select id="fe-bags">${Array.from({ length: 50 }, (_, i) => i + 1).map(i => `<option value="${i}" ${i === +n ? "selected" : ""}>${i}</option>`).join("")}</select></label>` : ""}
     <div class="muted small" style="font-weight:600">From which Storage Facility?</div>
     <div class="locs small-locs">${yards.map(l => `<button class="btn walk${l === yard ? " picked" : ""}" data-feyard="${l}">${l}</button>`).join("")}</div>
     <hr class="sheetline"><button class="btn yes block" id="fe-save">Save changes</button>
     <div class="row"><button class="btn bad" id="fe-del">Remove fill-up</button><button class="btn ghost" id="${onCancel ? "fe-cancel" : "cancel"}">Cancel</button></div>`, (t, close) => {
-      const y = t.closest("[data-feyard]"); if (y) { if (bags) n = document.getElementById("fe-bags").value; yard = y.dataset.feyard; draw(); return; }
+      const y = t.closest("[data-feyard]"); if (y) { if (bags) n = document.getElementById("fe-bags").value; else f._amt = document.getElementById("fe-amt").value; yard = y.dataset.feyard; draw(); if (f._amt != null && document.getElementById("fe-amt")) document.getElementById("fe-amt").value = f._amt; return; }
       if (t.id === "fe-cancel") { onCancel(); return; }
       if (t.id === "fe-del") { sureRemove("this fill-up", () => { send("fill_delete", { id: f.id }); toast("Fill-up removed"); if (onDone) onDone("delete"); }, () => openFillEdit(f, onDone, onCancel)); return; }
       if (t.id === "fe-save") { const d = { id: f.id, yard }; if (bags) d.bags = +document.getElementById("fe-bags").value;
-        close(); send("fill_edit", d); toast("Fill-up updated"); if (onDone) onDone("edit", d); }
+        const am = document.getElementById("fe-amt"); delete f._amt;
+        close(); send("fill_edit", d); if (am && am.value !== (f.note || "")) { f.note = am.value; d.note = am.value; const lf = (DATA.fills || []).find(x => x.id === f.id); if (lf) lf.note = am.value; OUTBOX.push({ action: "run_fill_note", data: { id: f.id, note: am.value } }); LS.set("outbox", OUTBOX); flush(); }
+        toast("Fill-up updated"); if (onDone) onDone("edit", d); }
     });
   draw();
 }
@@ -1060,16 +1066,17 @@ function openEmptyEdit(f, onDone, onCancel) {
     ${!sander && !left ? `<label class="f" for="ee-bags">How many bags?<select id="ee-bags">${Array.from({ length: 50 }, (_, i) => i + 1).map(i => `<option value="${i}" ${i === +f.bags ? "selected" : ""}>${i}</option>`).join("")}</select></label>` : ""}
     ${left ? "" : `<div class="muted small" style="font-weight:600">At which Storage Facility?</div>
     <div class="locs small-locs">${(sander ? YARDS_BULK : YARDS_BAGS).map(l => `<button class="btn walk${l === yard ? " picked" : ""}" data-eeyard="${l}">${l}</button>`).join("")}</div>`}
-    ${sander || left ? `<label class="f" for="ee-note">${left ? "About how many bags are on the truck?" : "About how much?"}<input type="text" id="ee-note" value="${esc(f.note || "")}"></label>` : ""}
+    ${sander ? `<label class="f" for="ee-yd">How many yards were emptied?${ydSelect("ee-yd", parseFloat(f.note))}</label>` : ""}
+    ${left ? `<label class="f" for="ee-note">How many bags are still on the truck?<input type="text" id="ee-note" value="${esc(f.note || "")}"></label>` : ""}
     <hr class="sheetline"><button class="btn yes block" id="ee-save">Save changes</button>
     <div class="row"><button class="btn bad" id="ee-del">Remove entry</button><button class="btn ghost" id="${onCancel ? "ee-cancel" : "cancel"}">Cancel</button></div>`, (t, close) => {
       const y = t.closest("[data-eeyard]"); if (y) { const b = document.getElementById("ee-bags"), n = document.getElementById("ee-note"); if (b) f._b = b.value; if (n) f._n = n.value; yard = y.dataset.eeyard; draw(); return; }
       if (t.id === "ee-cancel") { onCancel(); return; }
       if (t.id === "ee-del") { sureRemove("this entry", () => { send("fill_delete", { id: f.id }); toast("Entry removed"); if (onDone) onDone("delete"); }, () => openEmptyEdit(f, onDone, onCancel)); return; }
       if (t.id === "ee-save") {
-        const b = document.getElementById("ee-bags"), n = document.getElementById("ee-note");
-        const d = { id: f.id, crew: f.crew, kind: f.kind, yard: left ? null : yard, bags: b ? +b.value : null, note: b ? `${b.value} bags` : n.value.trim(), run_id: f.run_id || null, ts: f.ts };
-        if ((sander || left) && !d.note) { toast(left ? "Write about how many bags are on the truck" : "Write about how much was emptied"); return; }
+        const b = document.getElementById("ee-bags"), n = document.getElementById("ee-note"), yd = document.getElementById("ee-yd");
+        const d = { id: f.id, crew: f.crew, kind: f.kind, yard: left ? null : yard, bags: b ? +b.value : null, note: b ? `${b.value} bags` : yd ? (yd.value ? ydWord(yd.value) : "") : n.value.trim(), run_id: f.run_id || null, ts: f.ts };
+        if ((sander || left) && !d.note) { toast(left ? "Write how many bags are on the truck" : "Pick how many yards were emptied"); return; }
         delete f._b; delete f._n; close(); send("fill_delete", { id: f.id }); send("empty", d); toast("Entry updated"); if (onDone) onDone("edit", d); }
     });
     const b = document.getElementById("ee-bags"), n = document.getElementById("ee-note"); if (b && f._b) b.value = f._b; if (n && f._n != null) n.value = f._n; };
@@ -1094,10 +1101,12 @@ function openEdit(e, onDone, onCancel) {
     }
   });
 }
-function logFill(kind, bags, yard) {
+function logFill(kind, bags, yard, note) {
   if (!DATA.run) send("start_run", { id: uuid(), ts: nowIso() });
-  send("fill", { id: uuid(), kind, bags: bags || null, yard, run_id: DATA.run ? DATA.run.id : null, ts: nowIso() });
-  toast(kind === "bulk" ? `Logged sander · ${yard}` : `Logged ${bags} bags · ${yard}`);
+  const id = uuid();
+  send("fill", { id, kind, bags: bags || null, yard, run_id: DATA.run ? DATA.run.id : null, ts: nowIso() });
+  if (note) { const f = (DATA.fills || []).find(x => x.id === id); if (f) f.note = note; OUTBOX.push({ action: "run_fill_note", data: { id, note } }); LS.set("outbox", OUTBOX); flush(); }
+  toast(kind === "bulk" ? `Logged sander${note ? " · " + note.toLowerCase() : ""} · ${yard}` : `Logged ${bags} bags · ${yard}`);
 }
 async function signIn() {
   const name = document.getElementById("login-name").value.trim(), pin = document.getElementById("login-pin").value.trim();
@@ -1228,9 +1237,16 @@ app.addEventListener("click", ev => {
   if (t.id === "storm-end") { confirmBox("End this storm?", "Its checklist is saved under Past storms, and a fresh one is ready for the next storm.", "End storm",
     () => rpc("storm_end", {}).then(() => { toast("Storm ended"); refresh(); }).catch(() => toast("Couldn't end the storm. Check your signal."))); return; }
   if (t.dataset.fill === "bulk") {
-    modal(`<h2>Sander</h2><div class="muted small" style="margin-top:-8px">From which Storage Facility?</div>
+    const pickYard = note => modal(`<h2>Sander · ${esc(note)}</h2><div class="muted small" style="margin-top:-8px">From which Storage Facility?</div>
       <div class="locs">${YARDS_BULK.map(l => `<button class="btn salt huge" data-loc="${l}">${l}</button>`).join("")}</div>
-      <button class="btn ghost block" id="cancel">Cancel</button>`, (x, close) => { const l = x.closest("[data-loc]"); if (l) { close(); logFill("bulk", null, l.dataset.loc); } });
+      <button class="btn ghost block" id="cancel">Cancel</button>`, (x, close) => { const l = x.closest("[data-loc]"); if (l) { close(); logFill("bulk", null, l.dataset.loc, note); } });
+    const topOff = () => modal(`<h2>Sander · Top off</h2>
+      <label class="f" for="to-yd">About how many yards?${ydSelect("to-yd")}</label>
+      <button class="btn salt block huge" id="to-next">Next</button>
+      <button class="btn ghost block" id="cancel">Cancel</button>`, x => { if (x.id !== "to-next") return; const v = document.getElementById("to-yd").value; if (!v) { toast("Pick about how many yards"); return; } pickYard(`Top off · ${ydWord(v)}`); });
+    modal(`<h2>Fill sander</h2><div class="muted small" style="margin-top:-8px">Did you fill it all the way or top it off?</div>
+      <div class="clgrid"><button class="btn salt huge" id="fs-full">Full</button><button class="btn walk huge" id="fs-top">Top off</button></div>
+      <button class="btn ghost block" id="cancel">Cancel</button>`, x => { if (x.id === "fs-full") pickYard("Full"); else if (x.id === "fs-top") topOff(); });
     return;
   }
   if (t.dataset.fill === "bags") {
