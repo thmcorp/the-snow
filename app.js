@@ -909,7 +909,7 @@ function truckStatus(n, salter) {
   else if ((UI.truckFull || {})[n]) { const fu = UI.truckFull[n]; cls = "empty"; st = `Full · filled ${md(fu.ts)} ${hm(fu.ts)}${fu.kind === "bags" && fu.bags ? ` · ${fu.bags} bags` : ""}`; }
   else if (openFlag) { cls = "paused"; st = `Paused · ${esc(openFlag.crew)} has it${openFlag.note ? ` · salt: ${esc(openFlag.note)}` : ""}`; }
   else if (last && salter) { cls = "idle"; st = "Empty"; }
-  else if (last) { const lb = (last.fills || []).filter(x => x.kind === "left_bags").pop(); cls = lb ? "paused" : "idle"; st = lb ? `Bags left on truck (${esc(lb.note || "?")})` : "Empty"; }
+  else if (last) { const lb = (last.fills || []).filter(x => x.kind === "left_bags").pop(); cls = lb ? "paused" : "idle"; st = lb ? `${esc(lb.note || (lb.bags + " bags"))} on truck` : "Empty"; }
   const who = last ? `Last used by <b>${esc(last.crew)}</b> · ${md(last.started)} ${hm(last.started)}` : "";
   return { cls, st, who, runs, openFlag };
 }
@@ -938,7 +938,7 @@ function markFull(n, salter) {
 function openTruckPage(n) {
   const salter = SALT_TRUCKS.some(t => t[0] === n), info = (SALT_TRUCKS.concat(SHOVEL_TRUCKS).find(t => t[0] === n) || [n, ""])[1];
   const td = UI.truckData || { runs: [], flags: [] }, s = truckStatus(n, salter);
-  const rows = s.runs.slice(0, 25).map(r => `<div class="shiftrow" style="text-align:left"><div><b>${esc(r.crew)}</b> · ${md(r.started)} · ${hm(r.started)}–${r.ended ? hm(r.ended) : "now"}</div><div class="small">${salter ? runOutcome(r, td.flags) : !r.ended ? "On the clock now" : (r.fills || []).some(x => x.kind === "left_bags") ? `${esc((r.fills || []).filter(x => x.kind === "left_bags").pop().note || "Bags")} left on truck` : "No bags left on truck"}</div></div>`).join("");
+  const rows = s.runs.slice(0, 25).map(r => `<div class="shiftrow" style="text-align:left"><div><b>${esc(r.crew)}</b> · ${md(r.started)} · ${hm(r.started)}–${r.ended ? hm(r.ended) : "now"}</div><div class="small">${salter ? runOutcome(r, td.flags) : !r.ended ? "On the clock now" : (r.fills || []).some(x => x.kind === "left_bags") ? `${esc((r.fills || []).filter(x => x.kind === "left_bags").pop().note || "Bags")} on truck` : "No bags left on truck"}</div></div>`).join("");
   modal(`<h2>${esc(n)} - ${esc(truckParts(info)[0])}</h2>${truckParts(info)[1] ? `<div class="small" style="margin-top:-8px;font-weight:800">${esc(truckParts(info)[1])}</div>` : ""}
     <div><span class="tstat ${s.cls}">${s.st}</span></div>
     ${s.openFlag ? `<button class="btn ghost block" id="tp-empty">Paused shift details</button>` : ""}
