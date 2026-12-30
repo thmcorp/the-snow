@@ -195,7 +195,7 @@ function sheetRows(entries) {
       const mine = entries.filter(a => a.prop_id === p.id);
       const fr = area => mine.some(a => a.area === area && a.ts >= cut);
       rows.push({ prop: p.label, drives: cellText(mine.filter(a => a.area === "drives")), walks: cellText(mine.filter(a => a.area === "walks")),
-        fd: fr("drives"), fw: fr("walks"), nowalk: !p.walks });
+        fd: fr("drives"), fw: fr("walks"), nowalk: !p.walks, ids: mine.map(a => "e:" + a.id) });
     });
   });
   return rows;
@@ -203,11 +203,11 @@ function sheetRows(entries) {
 function tableHTML(entries) {
   return `<div class="tbl-wrap"><table class="log"><thead><tr><th>Property</th><th>Salt Parking Lot(s)</th><th>Salt Walks</th></tr></thead><tbody>${
     sheetRows(entries).map(r => r.heading ? `<tr class="rh"><td colspan="3">${esc(r.heading)}</td></tr>` :
-      `<tr><td>${esc(r.prop)}</td><td class="t${r.fd ? " fresh" : ""}">${esc(r.drives)}</td>${r.nowalk ? `<td class="nowalk" title="No walkway salting"></td>` : `<td class="t${r.fw ? " fresh" : ""}">${esc(r.walks)}</td>`}</tr>`).join("")}</tbody></table></div>`;
+      `<tr data-ed="${(r.ids || []).join(",")}"><td>${esc(r.prop)}</td><td class="t${r.fd ? " fresh" : ""}">${esc(r.drives)}</td>${r.nowalk ? `<td class="nowalk" title="No walkway salting"></td>` : `<td class="t${r.fw ? " fresh" : ""}">${esc(r.walks)}</td>`}</tr>`).join("")}</tbody></table></div>`;
 }
 function logDataTable(rows) {
   return `<div class="tbl-wrap"><table class="log" style="min-width:600px"><thead><tr><th>When</th><th>Driver</th><th>Type</th><th>Property</th><th>Area</th><th>Detail</th></tr></thead><tbody>${
-      rows.map(r => `<tr><td class="t">${md(r.ts)} ${hm(r.ts)}</td><td><b>${esc(r.crew)}</b></td><td>${r.type}</td><td>${esc(propName(r.prop))}</td><td>${areaWord(r)}</td><td class="t">${esc(r.detail)}</td></tr>`).join("")}</tbody></table></div>`;
+      rows.map(r => `<tr data-ed="${r.ref || ""}"><td class="t">${md(r.ts)} ${hm(r.ts)}</td><td><b>${esc(r.crew)}</b></td><td>${r.type}</td><td>${esc(propName(r.prop))}</td><td>${areaWord(r)}</td><td class="t">${esc(r.detail)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 // Full-screen sheet preview: whole sheet fits the screen (pinch to zoom), tap a row to mark your place.
 function openSheetView(which) {
@@ -215,23 +215,49 @@ function openSheetView(which) {
   const title = { main: "Salt log", fills: "Salt Fill-Up / Empty", notes: "Shift notes", data: "Log data" }[which];
   const empty = `<p class="muted" style="margin:8px">Nothing here yet.</p>`;
   const html = which === "main" ? tableHTML(od.entries)
-    : which === "fills" ? (od.fills.length ? `${saltTotalsHTML(od.fills)}<div class="tbl-wrap"><table class="log" style="min-width:560px"><thead><tr><th>Date</th><th>Driver</th><th>Truck</th><th>Fill</th><th>Empty</th><th>Left on truck</th></tr></thead><tbody>${fillDays(od.fills).reverse().map(g => `<tr><td class="t">${g.date}</td><td><b>${esc(g.crew)}</b></td><td>${esc(g.trucks.join(", "))}</td>${g.cols.map(c => `<td>${c.map(esc).join("<br>")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : empty)
-    : which === "notes" ? ((od.notes || []).length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Note</th></tr></thead><tbody>${[...od.notes].reverse().map(n => `<tr><td class="t">${md(n.ts)} ${hm(n.ts)}</td><td><b>${esc(n.crew)}</b></td><td style="white-space:pre-wrap">${esc(n.note)}</td></tr>`).join("")}</tbody></table></div>` : empty)
+    : which === "fills" ? (od.fills.length ? `${saltTotalsHTML(od.fills)}<div class="tbl-wrap"><table class="log" style="min-width:560px"><thead><tr><th>Date</th><th>Driver</th><th>Truck</th><th>Fill</th><th>Empty</th><th>Left on truck</th></tr></thead><tbody>${fillDays(od.fills).reverse().map(g => `<tr data-ed="${g.ids.join(",")}"><td class="t">${g.date}</td><td><b>${esc(g.crew)}</b></td><td>${esc(g.trucks.join(", "))}</td>${g.cols.map(c => `<td>${c.map(esc).join("<br>")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : empty)
+    : which === "notes" ? ((od.notes || []).length ? `<div class="tbl-wrap"><table class="log" style="min-width:360px"><thead><tr><th>When</th><th>Driver</th><th>Note</th></tr></thead><tbody>${[...od.notes].reverse().map(n => `<tr data-ed="n:${n.id}"><td class="t">${md(n.ts)} ${hm(n.ts)}</td><td><b>${esc(n.crew)}</b></td><td style="white-space:pre-wrap">${esc(n.note)}</td></tr>`).join("")}</tbody></table></div>` : empty)
     : (dataRows(od).length ? logDataTable(dataRows(od).reverse()) : empty);
   const v = document.createElement("div"); v.className = "mapview sheetview fit";
-  v.innerHTML = `<div class="mapbar"><div><b>${title}</b><div class="small">Tap a row to mark your place</div></div><div style="display:flex;gap:8px"><button class="btn ghost sm" id="sv-size">Actual size</button><button class="btn ghost sm" id="sv-close">Close</button></div></div><div class="mapscroll sv-scroll">${html}</div>`;
+  v.innerHTML = `<div class="mapbar"><div><b>${title}</b><div class="small">Tap a row to mark your place${AUTH && AUTH.role === "owner" ? " · double tap to edit" : ""}</div></div><div style="display:flex;gap:8px"><button class="btn ghost sm" id="sv-size">Actual size</button><button class="btn ghost sm" id="sv-close">Close</button></div></div><div class="mapscroll sv-scroll">${html}</div>`;
   document.body.appendChild(v);
   const sc = v.querySelector(".sv-scroll"), tbl = v.querySelector("table") || v.querySelector("p");
   const fit = () => { tbl.style.zoom = ""; if (!v.classList.contains("fit")) return; const w = tbl.scrollWidth + 2, avail = sc.clientWidth - 18; tbl.style.zoom = w > avail ? String(avail / w) : ""; };
   fit(); window.addEventListener("resize", fit);
   v.querySelector("#sv-close").onclick = () => { window.removeEventListener("resize", fit); v.remove(); };
   v.querySelector("#sv-size").onclick = ev => { v.classList.toggle("fit"); ev.target.textContent = v.classList.contains("fit") ? "Actual size" : "Fit to screen"; fit(); };
-  tbl.addEventListener("click", ev => { const tr = ev.target.closest("tbody tr"); if (!tr || tr.classList.contains("rh")) return; const on = !tr.classList.contains("marked"); tbl.querySelectorAll("tr.marked").forEach(x => x.classList.remove("marked")); if (on) tr.classList.add("marked"); });
+  let lastTap = { tr: null, t: 0 };
+  const reopen = () => { const keep = sc.scrollTop, fitOn = v.classList.contains("fit"); window.removeEventListener("resize", fit); v.remove(); openSheetView(which);
+    const nv = document.querySelector(".sheetview"); if (nv) { if (!fitOn) nv.querySelector("#sv-size").click(); nv.querySelector(".sv-scroll").scrollTop = keep; } };
+  tbl.addEventListener("click", ev => { const tr = ev.target.closest("tbody tr"); if (!tr || tr.classList.contains("rh")) return;
+    const now = Date.now(), dbl = lastTap.tr === tr && now - lastTap.t < 400; lastTap = { tr, t: dbl ? 0 : now };
+    if (dbl && AUTH && AUTH.role === "owner") { tr.classList.add("marked"); openRowEdit(od, (tr.dataset.ed || "").split(",").filter(Boolean), reopen); return; }
+    const on = !tr.classList.contains("marked"); tbl.querySelectorAll("tr.marked").forEach(x => x.classList.remove("marked")); if (on) tr.classList.add("marked"); });
+}
+// Owner: edit what's in a log row. One item opens straight away; a row with several lets Tyler pick one.
+function openRowEdit(od, refs, reopen) {
+  const items = refs.map(r => { const [k, id] = [r.slice(0, 1), r.slice(2)];
+    if (k === "e") { const e = od.entries.find(x => x.id === id); return e && { k, x: e, label: `${propName(e.prop_id)} · ${e.area === "drives" ? "Parking Lot(s)" : "Walks"} · ${md(e.ts)} ${hm(e.ts)} · ${amtWord(e.amt)}${e.note ? " · " + e.note : ""}`, who: e.crew }; }
+    if (k === "f") { const f = od.fills.find(x => x.id === id); return f && { k, x: f, label: `${fillWord(f)} · ${hm(f.ts)}`, who: f.crew }; }
+    if (k === "n") { const n = (od.notes || []).find(x => x.id === id); return n && { k, x: n, label: `Shift note · ${md(n.ts)}`, who: n.crew }; } }).filter(Boolean);
+  if (!items.length) { toast("Nothing to edit in this row"); return; }
+  const done = k => (act, d) => {
+    const list = k === "e" ? od.entries : od.fills;
+    return (it) => { if (act === "delete") list.splice(list.indexOf(it), 1); else if (d) Object.assign(it, d); reopen(); }; };
+  const go = it => {
+    const close = () => { document.getElementById("modal").innerHTML = ""; };
+    if (it.k === "e") openEdit(it.x, (act, d) => done("e")(act, d)(it.x), close);
+    else if (it.k === "f") openFillEdit(it.x, (act, d) => done("f")(act, d)(it.x), close);
+    else { const n = it.x, run = { id: n.id, crew: n.crew, started: n.started, ended: n.ended, note: n.note }; openShiftTimes({ run }, () => { Object.assign(n, { note: run.note, started: run.started, ended: run.ended }); close(); reopen(); }); } };
+  if (items.length === 1) { go(items[0]); return; }
+  modal(`<h2>What do you want to edit?</h2><div class="muted small" style="margin-top:-8px">${esc(items[0].who || "")}</div>
+    <div class="pickedit">${items.map((it, i) => `<button class="btn ghost block" data-pick-ed="${i}">${esc(it.label)}</button>`).join("")}</div>
+    <button class="btn ghost block" id="cancel">Cancel</button>`, t => { const b = t.closest("[data-pick-ed]"); if (b) go(items[+b.dataset.pickEd]); });
 }
 function dataRows(od) {
-  const salt = od.entries.map(a => ({ ts: a.ts, crew: a.crew, type: "Salt", prop: a.prop_id, area: a.area, detail: amtWord(a.amt) + (a.note ? " · " + a.note : "") }));
+  const salt = od.entries.map(a => ({ ref: "e:" + a.id, ts: a.ts, crew: a.crew, type: "Salt", prop: a.prop_id, area: a.area, detail: amtWord(a.amt) + (a.note ? " · " + a.note : "") }));
   const clr = od.clear_log.map(c => ({ ts: c.ts, crew: c.crew, type: "Clearing", prop: c.prop_id, area: c.part, detail: (c.checked ? (c.pass ? "Pass made (not fully cleared yet)" : c.note ? "Checked, not fully cleared: " + c.note : c.was_note ? `RETURN TRIP: fully cleared (not fully cleared at ${hm(c.was_ts)}${c.was_crew ? " by " + c.was_crew : ""}: ${c.was_note})` : "Checked cleared") : "Unchecked") + (c.storm_name ? " · " + c.storm_name : "") }));
-  const nt = (od.notes || []).map(n => ({ ts: n.ts, crew: n.crew, type: "Shift note", prop: "", area: "", detail: n.note }));
+  const nt = (od.notes || []).map(n => ({ ref: "n:" + n.id, ts: n.ts, crew: n.crew, type: "Shift note", prop: "", area: "", detail: n.note }));
   return [...salt, ...clr, ...nt].sort((a, b) => a.ts.localeCompare(b.ts));
 }
 const emptyCls = x => x.kind && /^(empty|left)/.test(x.kind) ? " emptychip" : " fillchip";
@@ -257,7 +283,8 @@ function fillDays(fills) {
   const rows = [], byKey = {};
   [...fills].sort((a, b) => a.ts.localeCompare(b.ts)).forEach(x => {
     const date = md(x.ts), key = date + "|" + x.crew.trim().toLowerCase();
-    let g = byKey[key]; if (!g) { g = byKey[key] = { date, ts: x.ts, crew: x.crew, cols: [[], [], []], notes: [], trucks: [] }; rows.push(g); }
+    let g = byKey[key]; if (!g) { g = byKey[key] = { date, ts: x.ts, crew: x.crew, cols: [[], [], []], notes: [], trucks: [], ids: [] }; rows.push(g); }
+    g.ids.push("f:" + x.id);
     if (x.truck && !g.trucks.includes(x.truck)) g.trucks.push(x.truck);
     const nb = x.bags || (/^(\d+) bags?$/.exec(x.note || "") || [])[1];
     const c = fillCols(x.kind), what = /bulk/.test(x.kind) ? "Sander" : `${nb ? nb + " bags" : "Bags"}`;
@@ -275,6 +302,8 @@ function saltTotals(fills) {
   const bagsOf = f => +(f.bags || (/(\d+)\s*bags?/i.exec(f.note || "") || [])[1] || 0);
   [...fills].sort((a, b) => a.ts.localeCompare(b.ts)).forEach(f => {
     if (/^left_/.test(f.kind)) { lastLeft[(f.truck || f.crew) + "|" + f.kind] = f; return; }
+    // Salt that was "left on the truck" and later emptied at a yard is only taken off once.
+    if (/^empty_/.test(f.kind)) delete lastLeft[(f.truck || f.crew) + "|" + f.kind.replace("empty_", "left_")];
     if (f.kind === "bags") bags += bagsOf(f);
     else if (f.kind === "empty_bags") bags -= bagsOf(f);
     else { const v = ydOf(f, f.kind === "bulk"); if (v == null) unknown++; else yd += f.kind === "bulk" ? v : -v; } });
