@@ -774,16 +774,16 @@ function openEndShift() {
   if (!DATA.run) return;
   if (DATA.run.paused_at) resumeShift(true);
   const E = {};
-  const step1 = () => modal(`<h2>End your shift</h2><p style="margin:0;font-weight:600">Was all salt emptied out of the truck?</p>
-    <div class="clgrid"><button class="btn yes huge" id="em-yes">Yes</button><button class="btn bad huge" id="em-no">No</button></div>
-    <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
-      if (x.id === "em-no") stepLeft();
-      else if (x.id === "em-yes") step2(); });
-  const stepUsed = () => modal(`<h2>Was all salt in the truck used during shift?</h2><p class="muted" style="margin:-6px 0 0;font-weight:600">Must answer before clock out</p>
-    <div class="clgrid"><button class="btn yes huge" id="used-yes">Yes</button><button class="btn bad huge" id="used-no">No</button></div>
+  // One clear question, so an empty at the yard can't be skipped by mistake.
+  const tk = DATA.run.truck && DATA.run.truck !== "none" ? `Truck ${esc(DATA.run.truck)}` : "the truck";
+  const stepUsed = () => modal(`<h2>End your shift</h2><p style="margin:0;font-weight:700;font-size:18px">What happened to the salt in ${tk}?</p><p class="muted" style="margin:-6px 0 0;font-weight:600">Must answer before clock out</p>
+    <div class="endopts"><button class="btn yes huge block" id="used-yes">All used up on the lots</button>
+    <button class="btn salt huge block" id="em-yes">I emptied it at a yard</button>
+    <button class="btn bad huge block" id="em-no">Some is still in the truck</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
       if (x.id === "used-yes") stepNotes();
-      else if (x.id === "used-no") step1(); });
+      else if (x.id === "em-yes") step2();
+      else if (x.id === "em-no") stepLeft(); });
   const stepLeft = () => modal(`<h2>Salt left on the truck</h2><p style="margin:0;font-weight:600">Is it in the sander or bags?</p>
     <div class="clgrid"><button class="btn salt huge" id="left-sander">Sander</button><button class="btn walk huge" id="left-bags">Bags</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
