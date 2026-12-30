@@ -74,6 +74,14 @@ begin
     if not v_owner then raise exception 'owner_only'; end if;
     return (select coalesce(jsonb_object_agg(r.id::text, jsonb_build_object('truck', r.truck, 'paused_at', r.paused_at, 'paused_sec', r.paused_sec)), '{}') from runs r
             where r.ended is null and r.started > now() - interval '7 days');
+  elsif p_action = 'last_shifts' then
+    -- Owner Crew page: each person's latest shift in the last 30 days.
+    if not v_owner then raise exception 'owner_only'; end if;
+    return (select coalesce(jsonb_agg(to_jsonb(x) order by coalesce(x.ended, x.started) desc), '[]') from (
+              select distinct on (lower(trim(r.crew))) r.id, r.crew, r.started, r.ended, r.paused_at, r.paused_sec, r.truck,
+                     (select count(distinct e.prop_id) from salt_entries e where e.run_id = r.id) as stops
+              from runs r where r.started > now() - interval '30 days' and r.crew not like '(merged%'
+              order by lower(trim(r.crew)), r.started desc) x);
   elsif p_action = 'paused_secs' then
     return (select coalesce(jsonb_object_agg(r.id::text, r.paused_sec), '{}') from runs r
             where r.paused_sec > 0 and r.id::text in (select jsonb_array_elements_text(coalesce(d->'ids', '[]'::jsonb))));

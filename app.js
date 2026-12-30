@@ -153,6 +153,7 @@ async function refresh() {
     setOnline(true);
     if (AUTH.role === "owner" && UI.tab === "logs") await loadOwnerData();
     if (AUTH.role === "owner" && UI.tab === "trucks") loadTruckPage();
+    if (AUTH.role === "owner" && UI.tab === "crew") loadLastShifts();
   } catch (e) {
     if (e.code === "bad_pin") { signOutLocal("Your PIN changed. Sign in again."); return; }
     if (e.code === "signed_out_by_owner") { signOutLocal("You were clocked out and signed out by the owner."); return; }
@@ -592,24 +593,28 @@ function openMyShifts() {
     ${list.length ? `<div class="shiftlist flat">${list.map(myShiftRow).join("")}</div>` : `<p class="muted" style="margin:0">No shifts in these dates.</p>`}
     <button class="btn ghost block" id="cancel">Close</button>`, t => { const r = t.closest("[data-myshift]"); if (r) openShiftLog(AUTH.name, r.dataset.myshift, true, openMyShifts); });
 }
+function loadLastShifts() { rpc("last_shifts", {}, "truck_flag").then(l => { l = Array.isArray(l) ? l : []; const k = JSON.stringify(l); if (k !== JSON.stringify(UI.lastShifts || [])) { UI.lastShifts = l; if (UI.tab === "crew") render(); } }).catch(() => {}); }
+// Crew page: grouped by whether each person has an open shift (clocked in), not by whether the app is signed in.
 function viewCrew() {
-  const ss = DATA.sessions || []; const runs = DATA.active_runs || [];
-  const stale = x => Date.now() - new Date(x.last_seen).getTime() > 12 * 3600e3;
-  const live = x => !x.signed_out && !stale(x);
-  // One box per person: keep their most recent session, preferring one that is still signed in.
-  const people = {}; ss.forEach(x => { const k = x.name.trim().toLowerCase(), cur = people[k];
-    if (!cur || (live(x) && !live(cur)) || (live(x) === live(cur) && x.last_seen > cur.last_seen)) people[k] = x; });
-  const list = Object.values(people).sort((a, b) => b.last_seen.localeCompare(a.last_seen));
-  const on = list.filter(live), off = list.filter(x => !live(x)).slice(0, 20);
-  const row = x => { const run = runs.find(r => r.crew.trim().toLowerCase() === x.name.trim().toLowerCase()); const gw = gpsWhere(x), here = gw ? gw.text.replace(/<[^>]+>/g, '') : null;
-    const isOn = live(x);
-    return `<div class="runitem" data-crew="${esc(x.name)}" role="button" tabindex="0"><div style="min-width:0"><b>${esc(x.name)}</b>
-      <div class="muted small">Signed in ${fmtWhen(x.signed_in)}${x.signed_out ? ` · signed out ${fmtWhen(x.signed_out)}` : ` · last seen ${fmtWhen(x.last_seen)}`}</div>
-      ${run && isOn ? `<div class="small" style="color:var(--ok);font-weight:600">On the clock · ${run.stops} stop${run.stops === 1 ? "" : "s"}${here ? ` · ${esc(here)}` : " · no GPS yet"}</div>` : ""}</div>
-      <span class="chev">${isOn ? '<span class="dot"></span>' : ""}›</span></div>`; };
+  if (!UI.lastShifts) loadLastShifts();
+  const ss = DATA.sessions || [], key = n => n.trim().toLowerCase();
+  const sess = n => ss.filter(x => key(x.name) === key(n) && !x.signed_out).sort((a, b) => b.last_seen.localeCompare(a.last_seen))[0];
+  const runs = (DATA.active_runs || []).map(r => { const ri = (UI.runInfo || {})[r.id] || {}; return { ...r, truck: ri.truck, paused_at: ri.paused_at, paused_sec: ri.paused_sec || 0 }; });
+  const onKeys = new Set(runs.map(r => key(r.crew)));
+  const off = (UI.lastShifts || []).filter(r => r.ended && !onKeys.has(key(r.crew)));
+  const truckTxt = t => t && t !== "none" ? ` · Truck ${esc(t)}` : "";
+  const onRow = r => { const x = sess(r.crew), gw = x && !r.paused_at ? gpsWhere(x) : null;
+    return `<div class="runitem" data-crew="${esc(r.crew)}" role="button" tabindex="0"><div style="min-width:0"><b>${esc(r.crew)}</b>
+      <div class="muted small">Clocked in ${fmtWhen(r.started)}${truckTxt(r.truck)} · ${dur(workMs(r))} worked</div>
+      ${r.paused_at ? `<div class="small" style="color:#ef6c00;font-weight:700">Paused since ${hm(r.paused_at)}</div>` : `<div class="small" style="color:var(--ok);font-weight:600">On the clock · ${r.stops} stop${r.stops === 1 ? "" : "s"}${gw ? ` · ${esc(gw.text.replace(/<[^>]+>/g, ""))}` : ""}</div>`}</div>
+      <span class="chev"><span class="dot"></span>›</span></div>`; };
+  const offRow = r => `<div class="runitem" data-crew="${esc(r.crew)}" role="button" tabindex="0"><div style="min-width:0"><b>${esc(r.crew)}</b>
+      <div class="muted small">Clocked out ${fmtWhen(r.ended)}${truckTxt(r.truck)}</div>
+      <div class="small">Last shift ${hm(r.started)}–${hm(r.ended)} · ${dur(workMs(r))} worked · ${r.stops} stop${r.stops === 1 ? "" : "s"}</div></div>
+      <span class="chev">›</span></div>`;
   const located = allProps().filter(p => p.lat != null).length;
-  return `<section class="panel"><h2>Signed in now</h2><div class="muted small">${on.length} ${on.length === 1 ? "person" : "people"} signed in</div><div class="runs">${on.map(row).join("") || '<p class="muted">Nobody is signed in.</p>'}</div></section>
-    <section class="panel"><h2>Signed out</h2><div class="runs">${off.map(row).join("") || '<p class="muted" style="margin:0">Nobody yet.</p>'}</div></section>
+  return `<section class="panel"><h2>Clocked in</h2><div class="muted small">${runs.length} ${runs.length === 1 ? "person" : "people"} on the clock</div><div class="runs">${runs.map(onRow).join("") || '<p class="muted">Nobody is clocked in.</p>'}</div></section>
+    <section class="panel"><h2>Clocked out</h2><div class="muted small">Last 30 days, most recent first.</div><div class="runs">${off.map(offRow).join("") || `<p class="muted" style="margin:0">${UI.lastShifts ? "Nobody yet." : "Loading…"}</p>`}</div></section>
     <section class="panel"><h2>Property GPS locations</h2><div class="muted small">${located} of ${allProps().length} properties have a GPS location. The app uses these to open a stop by itself when a truck pulls in.</div>
       <button class="btn ghost" id="geocode">Find missing locations from addresses</button>
       <div class="muted small">For a spot-on location, stand on the lot, pick the property on the Salt tab and tap "Save GPS location for this property".</div></section>`;
