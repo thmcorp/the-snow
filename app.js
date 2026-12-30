@@ -786,9 +786,19 @@ function openEndShift() {
     <button class="btn salt huge block" id="em-yes">I emptied it at a yard</button>
     <button class="btn bad huge block" id="em-no">Some is still in the truck</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
-      if (x.id === "used-yes") stepNotes();
+      if (x.id === "used-yes") stepUsedSure();
       else if (x.id === "em-yes") (shovel ? stepEmBags() : step2());
       else if (x.id === "em-no") (shovel ? stepBags() : stepLeft()); });
+  // Double-check "all used" so salt dumped at a yard can't be passed off as spread on the lots.
+  const stepUsedSure = () => modal(`<h2>All salt used on the lots?</h2>
+    <p style="margin:0;font-weight:600;font-size:17px">${tk} is empty because all of it was spread on properties. None was emptied at a yard, and none is left in the truck.</p>
+    <div class="endopts"><button class="btn yes huge block" id="sure-yes">Yes, all spread on the lots</button>
+    <button class="btn salt huge block" id="sure-yard">No, I emptied some at a yard</button>
+    <button class="btn bad huge block" id="sure-left">No, some is still in the truck</button></div>
+    <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
+      if (x.id === "sure-yes") stepNotes();
+      else if (x.id === "sure-yard") (shovel ? stepEmBags() : step2());
+      else if (x.id === "sure-left") (shovel ? stepBags() : stepLeft()); });
   const stepLeft = () => modal(`<h2>Salt left on the truck</h2><p style="margin:0;font-weight:600">Is it in the sander or bags?</p>
     <div class="clgrid"><button class="btn salt huge" id="left-sander">Sander</button><button class="btn walk huge" id="left-bags">Bags</button></div>
     <button class="btn ghost block" id="cancel">Cancel</button>`, x => {
